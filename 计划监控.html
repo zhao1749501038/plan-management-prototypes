@@ -1,0 +1,2410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <title>计划管理 v1.2 - 列表页原型</title>
+    <link href="https://cdn.staticfile.org/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
+    <script defer src="https://cdn.staticfile.org/alpinejs/3.13.5/cdn.min.js" onerror="(function(){var s=document.createElement('script');s.defer=true;s.src='https://unpkg.com/alpinejs@3.13.5/dist/cdn.min.js';s.onerror=function(){var s2=document.createElement('script');s2.defer=true;s2.src='https://cdn.jsdelivr.net/npm/alpinejs@3.13.5/dist/cdn.min.js';document.head.appendChild(s2);};document.head.appendChild(s);}())"></script>
+    <link href="https://cdn.staticfile.org/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .tree-indent-1 { padding-left: 1rem; }
+        .tree-indent-2 { padding-left: 2.5rem; }
+        .tree-indent-3 { padding-left: 4rem; }
+        [x-cloak] { display: none !important; }
+        .tip { position: relative; display: inline-flex; align-items: center; cursor: default; }
+        .tip::after {
+            content: attr(data-tip);
+            visibility: hidden;
+            opacity: 0;
+            width: max-content;
+            max-width: 240px;
+            background: #1f2937;
+            color: #f9fafb;
+            text-align: left;
+            border-radius: 6px;
+            padding: 7px 11px;
+            font-size: 11px;
+            font-weight: 400;
+            line-height: 1.7;
+            position: absolute;
+            z-index: 500;
+            top: 160%;
+            left: 50%;
+            transform: translateX(-50%);
+            transition: opacity 0.15s ease;
+            white-space: normal;
+            pointer-events: none;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+        .tip::before {
+            content: '';
+            visibility: hidden;
+            opacity: 0;
+            position: absolute;
+            top: calc(160% - 5px);
+            left: 50%;
+            transform: translateX(-50%);
+            border: 5px solid transparent;
+            border-bottom-color: #1f2937;
+            z-index: 500;
+            transition: opacity 0.15s ease;
+            pointer-events: none;
+        }
+        .tip:hover::after, .tip:hover::before { visibility: visible; opacity: 1; }
+        .tip i { pointer-events: none; }
+        .batch-create-drawer-overlay { opacity: 0; transition: opacity 0.5s ease-in-out; }
+        .batch-create-drawer-panel { transform: translateX(100%); transition: transform 0.5s ease-in-out; }
+        .batch-create-drawer-open .batch-create-drawer-overlay { opacity: 1; }
+        .batch-create-drawer-open .batch-create-drawer-panel { transform: translateX(0); }
+        /* Toggle Switch Styles */
+        .toggle-checkbox:checked {
+            right: 0;
+            border-color: #2563EB;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #2563EB;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-sm text-gray-700 font-sans flex flex-col h-screen" style="height: 100vh" x-data="planData()" @open-batch-create.window="openBatchCreateSubPlanDrawer()">
+
+            <!-- Batch Create Sub-Plan Drawer -->
+            <div id="batchCreateSubPlanDrawer" class="fixed inset-0 overflow-hidden" x-show="batchCreateSubPlanDrawerOpen" style="display: none; z-index: 1200;" x-cloak>
+            <div class="absolute inset-0 overflow-hidden">
+                <!-- Background Overlay -->
+                <div class="absolute inset-0 bg-gray-500 bg-opacity-75 transition-opacity batch-create-drawer-overlay" 
+                     @click="batchCreateSubPlanDrawerOpen = false"
+                     data-close-batch-create-subplan
+                     x-show="batchCreateSubPlanDrawerOpen"
+                     x-transition:enter="ease-in-out duration-500"
+                     x-transition:enter-start="opacity-0"
+                     x-transition:enter-end="opacity-100"
+                     x-transition:leave="ease-in-out duration-500"
+                     x-transition:leave-start="opacity-100"
+                     x-transition:leave-end="opacity-0">
+                </div>
+
+                <!-- Drawer Panel (2/3 of screen width from right) -->
+                <section class="absolute inset-y-0 right-0 max-w-full flex" style="width: 66.666667%; min-width: 600px; z-index: 1201;">
+                    <div class="w-full h-full batch-create-drawer-panel" 
+                         x-show="batchCreateSubPlanDrawerOpen"
+                         x-transition:enter="transform transition ease-in-out duration-500 sm:duration-700"
+                         x-transition:enter-start="translate-x-full"
+                         x-transition:enter-end="translate-x-0"
+                         x-transition:leave="transform transition ease-in-out duration-500 sm:duration-700"
+                         x-transition:leave-start="translate-x-0"
+                         x-transition:leave-end="translate-x-full">
+                        
+                        <div class="h-full flex flex-col bg-white shadow-xl relative">
+                            <!-- Header -->
+                            <div class="px-6 py-4 bg-white border-b flex items-center justify-between">
+                                <h2 class="text-lg font-medium text-gray-900">批量新增子计划</h2>
+                                <button @click="batchCreateSubPlanDrawerOpen = false" data-close-batch-create-subplan class="text-gray-400 hover:text-gray-500">
+                                    <i class="fas fa-times text-lg"></i>
+                                </button>
+                            </div>
+                            
+                            <!-- Toolbar -->
+                            <div class="px-6 py-3 border-b bg-gray-50 flex justify-between items-center">
+                                <div class="text-sm text-gray-600">为 <span class="font-bold text-gray-800">2024年度集团培训总计划</span> 批量新增子计划</div>
+                            </div>
+
+                            <!-- Table Content -->
+                            <div class="flex-1 overflow-y-auto p-6">
+                                <div class="border rounded overflow-visible">
+                                    <table class="w-full text-left border-collapse">
+                                        <thead class="bg-gray-50 text-gray-700 text-sm border-b">
+                                            <tr>
+                                                <th class="p-3 w-16 text-center font-medium">序号</th>
+                                                <th class="p-3 font-medium"><span class="text-red-500 mr-1">*</span>计划编号</th>
+                                                <th class="p-3 font-medium"><span class="text-red-500 mr-1">*</span>计划名称</th>
+                                                <th class="p-3 font-medium"><span class="text-red-500 mr-1">*</span>计划类型</th>
+                                                <th class="p-3 font-medium"><span class="text-red-500 mr-1">*</span>计划期限</th>
+                                                <th class="p-3 font-medium"><span class="text-red-500 mr-1">*</span>实施部门</th>
+                                                <th class="p-3 font-medium">协助实施部门</th>
+                                                <th class="p-3 font-medium"><span class="text-red-500 mr-1">*</span>计划统筹预算</th>
+                                                <th class="p-3 font-medium w-16 text-center">操作</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="text-sm text-gray-700 divide-y" id="batchCreateSubPlanTbody">
+                                            <template x-for="(subPlan, index) in subPlans" :key="subPlan.id">
+                                                <tr class="hover:bg-gray-50">
+                                                    <td class="p-3 text-center text-gray-500" x-text="index + 1"></td>
+                                                    <td class="p-3">
+                                                        <input type="text" x-model="subPlan.code" class="w-full border rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500 bg-gray-50" readonly>
+                                                    </td>
+                                                    <td class="p-3">
+                                                        <input type="text" x-model="subPlan.name" placeholder="请输入..." class="w-full border rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500">
+                                                    </td>
+                                                    <td class="p-3">
+                                                        <select x-model="subPlan.type" class="w-full border rounded px-2 py-1.5 text-sm bg-white focus:outline-none focus:border-blue-500" :class="{'text-gray-500': !subPlan.type, 'text-gray-900': subPlan.type}">
+                                                            <option value="" disabled selected>请选择计划类型</option>
+                                                            <option value="年度计划">年度计划</option>
+                                                            <option value="季度计划">季度计划</option>
+                                                            <option value="月度计划">月度计划</option>
+                                                        </select>
+                                                    </td>
+                                                    <td class="p-3">
+                                                        <div class="flex items-center border rounded px-2 py-1.5 text-sm focus-within:border-blue-500 bg-white">
+                                                            <input type="text" x-model="subPlan.startTime" placeholder="开始时间" class="w-full focus:outline-none text-center text-gray-500">
+                                                            <span class="mx-1 text-gray-400">→</span>
+                                                            <input type="text" x-model="subPlan.endTime" placeholder="结束时间" class="w-full focus:outline-none text-center text-gray-500">
+                                                            <i class="far fa-calendar-alt text-gray-400 ml-1"></i>
+                                                        </div>
+                                                    </td>
+                                                    <td class="p-3">
+                                                        <select x-model="subPlan.dept" class="w-full border rounded px-2 py-1.5 text-sm bg-white focus:outline-none focus:border-blue-500" :class="subPlan.dept ? 'text-gray-700' : 'text-gray-400'">
+                                                            <option value="">选择部门</option>
+                                                            <template x-for="dept in departmentOptions" :key="subPlan.id + '-main-' + dept">
+                                                                <option :value="dept" x-text="dept"></option>
+                                                            </template>
+                                                        </select>
+                                                    </td>
+                                                    <td class="p-3">
+                                                        <div class="relative" @click.outside="subPlan.assistDepartmentDropdownOpen = false">
+                                                            <button type="button" @click="subPlan.assistDepartmentDropdownOpen = !subPlan.assistDepartmentDropdownOpen" class="w-full border rounded px-2 py-1.5 text-sm flex items-center justify-between" :class="subPlan.assistDepartments.length ? 'text-gray-700 bg-white' : 'text-gray-400 bg-white'">
+                                                                <span class="truncate" x-text="subPlan.assistDepartments.length ? subPlan.assistDepartments.join('、') : '可选'"></span>
+                                                                <i class="fas fa-chevron-down text-xs text-gray-400"></i>
+                                                            </button>
+                                                            <div x-show="subPlan.assistDepartmentDropdownOpen" class="absolute z-50 mt-1 w-full bg-white border rounded shadow p-2 space-y-1" style="display: none;">
+                                                                <template x-for="dept in departmentOptions" :key="subPlan.id + '-assist-' + dept">
+                                                                    <label class="flex items-center space-x-2 text-sm text-gray-700 cursor-pointer">
+                                                                        <input type="checkbox" class="rounded text-blue-600" :checked="subPlan.assistDepartments.includes(dept)" @change="toggleAssistDepartmentSelection(subPlan.id, dept)">
+                                                                        <span x-text="dept"></span>
+                                                                    </label>
+                                                                </template>
+                                                            </div>
+                                                            <p class="mt-1 text-xs text-gray-400">仅用于协同展示，不参与费用统计</p>
+                                                        </div>
+                                                    </td>
+                                                    <td class="p-3">
+                                                        <input type="number" x-model.number="subPlan.budget" placeholder="请输入..." class="w-full border rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500">
+                                                    </td>
+                                                    <td class="p-3 text-center">
+                                                        <button @click="removeSubPlan(subPlan.id)" :data-subplan-id="subPlan.id" data-delete-batch-create-subplan class="text-blue-600 hover:text-blue-800">删除</button>
+                                                    </td>
+                                                </tr>
+                                            </template>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                
+                                <!-- Add Sub-Plan Button below the table -->
+                                <div class="mt-4">
+                                    <button @click="addSubPlan" data-add-batch-create-subplan class="border border-blue-600 text-blue-600 px-4 py-2 rounded text-sm hover:bg-blue-50 flex items-center justify-center w-full border-dashed transition-colors">
+                                        <i class="fas fa-plus mr-2"></i>
+                                        <span>添加子计划</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Footer -->
+                            <div class="px-6 py-4 bg-gray-50 border-t flex justify-end space-x-3">
+                                <button @click="batchCreateSubPlanDrawerOpen = false" data-close-batch-create-subplan class="px-4 py-2 border rounded text-sm text-gray-700 hover:bg-white bg-white">取消</button>
+                                <button @click="batchCreateSubPlanDrawerOpen = false" data-close-batch-create-subplan class="px-4 py-2 bg-blue-600 text-white rounded text-sm hover:bg-blue-700">保存</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    <!-- Parent Plan Selection Drawer (Moved to top level for proper stacking context) -->
+    <div class="fixed inset-0 overflow-hidden z-[60]" x-show="parentPlanDrawerOpen" style="display: none;" x-cloak>
+        <div class="absolute inset-0 overflow-hidden">
+            <!-- Background Overlay -->
+            <div class="absolute inset-0 bg-gray-500 bg-opacity-75 transition-opacity" 
+                 @click="parentPlanDrawerOpen = false"
+                 x-show="parentPlanDrawerOpen"
+                 x-transition:enter="ease-in-out duration-500"
+                 x-transition:enter-start="opacity-0"
+                 x-transition:enter-end="opacity-100"
+                 x-transition:leave="ease-in-out duration-500"
+                 x-transition:leave-start="opacity-100"
+                 x-transition:leave-end="opacity-0">
+            </div>
+
+
+            <!-- Drawer Panel -->
+            <section class="absolute inset-y-0 right-0 pl-10 max-w-full flex">
+                <div class="w-screen max-w-3xl" 
+                     x-show="parentPlanDrawerOpen"
+                     x-transition:enter="transform transition ease-in-out duration-500 sm:duration-700"
+                     x-transition:enter-start="translate-x-full"
+                     x-transition:enter-end="translate-x-0"
+                     x-transition:leave="transform transition ease-in-out duration-500 sm:duration-700"
+                     x-transition:leave-start="translate-x-0"
+                     x-transition:leave-end="translate-x-full">
+                    
+                    <div class="h-full flex flex-col bg-white shadow-xl">
+                        <!-- Header -->
+                        <div class="px-6 py-4 bg-white border-b flex items-center justify-between">
+                            <h2 class="text-lg font-medium text-gray-900">选择父级计划</h2>
+                            <button @click="parentPlanDrawerOpen = false" class="text-gray-400 hover:text-gray-500">
+                                <i class="fas fa-times text-lg"></i>
+                            </button>
+                        </div>
+
+                        <!-- Filter Area -->
+                        <div class="px-6 py-4 border-b bg-gray-50 flex justify-end items-center space-x-2">
+                            <span class="text-sm text-gray-600">计划编号/计划名称:</span>
+                            <input type="text" placeholder="请输入计划编号/计划名称..." class="border rounded px-3 py-1.5 text-sm w-64 focus:outline-none focus:border-blue-500">
+                            <button class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm hover:bg-blue-700">筛选</button>
+                        </div>
+
+                        <!-- Table Content -->
+                        <div class="flex-1 overflow-y-auto p-6">
+                            <table class="w-full text-left border-collapse">
+                                <thead class="bg-gray-50 text-gray-500 text-sm">
+                                    <tr>
+                                        <th class="p-3 w-12 border-b"></th>
+                                        <th class="p-3 border-b font-medium">计划编号</th>
+                                        <th class="p-3 border-b font-medium">计划名称</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="text-sm text-gray-700">
+                                    <template x-for="plan in parentPlanCandidates" :key="plan.code">
+                                        <tr class="hover:bg-gray-50 cursor-pointer" @click="tempSelectedParentPlan = plan">
+                                            <td class="p-3 border-b text-center">
+                                                <div class="flex items-center justify-center">
+                                                    <input type="radio" name="parentPlan" 
+                                                           :checked="tempSelectedParentPlan && tempSelectedParentPlan.code === plan.code"
+                                                           class="h-4 w-4 text-blue-600 border-gray-300 focus:ring-blue-500 cursor-pointer">
+                                                </div>
+                                            </td>
+                                            <td class="p-3 border-b text-gray-500 font-mono" x-text="plan.code"></td>
+                                            <td class="p-3 border-b" x-text="plan.name"></td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                            
+                            <!-- Pagination -->
+                            <div class="mt-4 flex justify-end items-center space-x-2 text-sm text-gray-500">
+                                <button class="px-2 py-1 hover:text-blue-600 disabled:opacity-50">&lt;</button>
+                                <button class="px-2 py-1 border border-blue-600 text-blue-600 rounded">1</button>
+                                <button class="px-2 py-1 hover:text-blue-600">2</button>
+                                <button class="px-2 py-1 hover:text-blue-600">&gt;</button>
+                            </div>
+                        </div>
+
+                        <!-- Footer -->
+                        <div class="px-6 py-4 bg-gray-50 border-t flex justify-end space-x-3">
+                            <button @click="parentPlanDrawerOpen = false" class="px-4 py-2 border rounded text-sm text-gray-700 hover:bg-white bg-white">取消</button>
+                            <button @click="confirmParentPlan()" class="px-4 py-2 bg-blue-600 text-white rounded text-sm hover:bg-blue-700">确定</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Header Area (Only show in list view) -->
+    <div x-show="currentView === 'list'" class="bg-white shadow-sm z-10 relative">
+        <!-- Level 1 Navigation -->
+        <div class="h-12 flex items-center px-6 justify-between border-b">
+            <div class="flex items-center space-x-8">
+                <!-- <span class="font-bold text-blue-600 text-lg">计划管理系统</span> -->
+                <nav class="flex space-x-6 text-gray-500 font-medium">
+                    <a href="./计划监控.html" class="text-blue-600 border-b-2 border-blue-600 h-12 flex items-center px-1">计划管理</a>
+                    <a href="./计划报表.html" class="hover:text-blue-600 h-12 flex items-center px-1">计划报表</a>
+                    <a href="#" class="hover:text-blue-600 h-12 flex items-center px-1">系统设置</a>
+                </nav>
+            </div>
+            <div class="flex items-center space-x-2 text-gray-500 cursor-pointer hover:text-gray-700">
+                <i class="fas fa-user-circle"></i>
+                <span>系统管理员</span>
+                <i class="fas fa-chevron-down text-xs ml-1"></i>
+            </div>
+        </div>
+        
+        <!-- Level 2 Navigation -->
+        <div class="h-10 flex items-center px-6 border-b bg-gray-50 bg-opacity-50">
+            <nav class="flex space-x-6 text-sm">
+                <a href="#" class="text-blue-600 font-bold border-b-2 border-blue-600 h-10 flex items-center px-1">计划管理</a>
+                <a href="#" class="text-gray-500 hover:text-gray-700 h-10 flex items-center px-1">回收站</a>
+            </nav>
+        </div>
+    </div>
+
+    <!-- Main Content Area (Sidebar + Content) -->
+    <div x-show="currentView === 'list'" class="flex flex-1 overflow-hidden relative">
+        <!-- Sidebar -->
+        <div class="bg-white border-r flex flex-col transition-all duration-300 ease-in-out relative flex-shrink-0 w-60"
+             :style="sidebarOpen ? 'margin-left: 0' : 'margin-left: -15rem'">
+            
+            <!-- Sidebar Inner Content (Fixed Width) -->
+            <div class="w-60 flex flex-col h-full overflow-hidden">
+                <div class="p-4 border-b">
+                    <input type="text" placeholder="请输入关键字" class="w-full border rounded px-3 py-1.5 text-xs bg-gray-50 focus:outline-none focus:border-blue-400">
+                </div>
+                <div class="flex-1 overflow-y-auto p-2 space-y-1">
+                    <div class="flex items-center space-x-2 p-2 bg-blue-50 text-blue-600 rounded cursor-pointer">
+                        <i class="fas fa-folder-open"></i>
+                        <span>全部</span>
+                    </div>
+                    <div class="flex items-center space-x-2 p-2 hover:bg-gray-50 rounded cursor-pointer ml-4 text-gray-600">
+                        <i class="fas fa-folder"></i>
+                        <span>年度培训计划</span>
+                    </div>
+                    <div class="flex items-center space-x-2 p-2 hover:bg-gray-50 rounded cursor-pointer ml-4 text-gray-600">
+                        <i class="fas fa-folder"></i>
+                        <span>新员工培训</span>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Toggle Button (Attached to Sidebar) -->
+            <button @click="sidebarOpen = !sidebarOpen"
+                    class="absolute top-1/2 -right-4 transform -translate-y-1/2 bg-white border border-l-0 border-gray-200 shadow-sm rounded-r h-12 w-4 flex items-center justify-center text-gray-400 hover:text-blue-600 focus:outline-none z-20 cursor-pointer transition-colors"
+                    :title="sidebarOpen ? '收起' : '展开'">
+                <i class="fas fa-xs" :class="sidebarOpen ? 'fa-chevron-left' : 'fa-chevron-right'"></i>
+            </button>
+        </div>
+
+        <!-- Main Content -->
+        <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
+            <!-- List View Area -->
+            <div x-show="currentView === 'list'" class="flex-1 flex flex-col min-w-0 overflow-hidden">
+                <div class="flex-1 p-6 overflow-y-auto">
+                
+                <!-- Filters -->
+            <div class="bg-white p-4 rounded shadow-sm mb-4">
+                <div class="grid grid-cols-4 gap-4 mb-4">
+                    <div class="flex items-center space-x-2">
+                        <span class="whitespace-nowrap w-16 text-right">计划名称:</span>
+                        <input type="text" placeholder="请输入" class="border rounded px-2 py-1 flex-1 focus:outline-none focus:border-blue-400">
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <span class="whitespace-nowrap w-16 text-right">计划类型:</span>
+                        <select class="border rounded px-2 py-1 flex-1 bg-white focus:outline-none focus:border-blue-400">
+                            <option>全部</option>
+                            <option>时光易培</option>
+                            <option>面授管理</option>
+                            <option>安排课程</option>
+                            <option>学习地图</option>
+                            <option>考试</option>
+                            <option>调查</option>
+                            <option>评估</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        <span class="whitespace-nowrap w-16 text-right">计划状态:</span>
+                        <select class="border rounded px-2 py-1 flex-1 bg-white focus:outline-none focus:border-blue-400">
+                            <option>全部</option>
+                            <option>草稿</option>
+                            <option>已下发</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                         <button class="bg-blue-600 text-white px-4 py-1 rounded hover:bg-blue-700">查询</button>
+                         <button class="border px-4 py-1 rounded hover:bg-gray-50">重置</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Toolbar -->
+            <div class="mb-4 flex space-x-2">
+                <button @click="openCreatePlanDrawer()" class="bg-blue-600 text-white px-4 py-1.5 rounded hover:bg-blue-700 flex items-center space-x-1">
+                    <i class="fas fa-plus"></i>
+                    <span>新增</span>
+                </button>
+                <button class="bg-white border text-gray-600 px-4 py-1.5 rounded hover:bg-gray-50">提交审核</button>
+                <button class="bg-white border text-gray-600 px-4 py-1.5 rounded hover:bg-gray-50">下发计划</button>
+                <button class="bg-white border text-gray-600 px-4 py-1.5 rounded hover:bg-gray-50">导入计划</button>
+                
+                <!-- Batch Operations Dropdown -->
+                <div class="relative" x-data="{ open: false }" @mouseenter="open = true" @mouseleave="open = false">
+                    <button class="bg-blue-600 text-white px-4 py-1.5 rounded hover:bg-blue-700 flex items-center space-x-1">
+                        <span>批量操作</span>
+                        <i class="fas fa-chevron-down text-xs"></i>
+                    </button>
+                    <div x-show="open" 
+                         x-transition:enter="transition ease-out duration-100"
+                         x-transition:enter-start="transform opacity-0 scale-95"
+                         x-transition:enter-end="transform opacity-100 scale-100"
+                         x-transition:leave="transition ease-in duration-75"
+                         x-transition:leave-start="transform opacity-100 scale-100"
+                         x-transition:leave-end="transform opacity-0 scale-95"
+                         class="absolute left-0 mt-1 w-32 bg-white rounded-md shadow-lg border z-20 py-1"
+                         style="display: none;">
+                        <a href="#" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">修改计划</a>
+                        <a href="#" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">编辑标签</a>
+                        <a href="#" class="block px-4 py-2 text-sm text-red-600 hover:bg-gray-100">删除计划</a>
+                    </div>
+                </div>
+                
+                <!-- Spacer to push settings to right -->
+                <div class="flex-1"></div>
+                
+                <!-- Column Visibility Settings -->
+                <div class="relative" x-data="{ open: false }" @click.outside="open = false">
+                    <button @click="open = !open" class="text-gray-500 hover:text-blue-600 p-2 rounded hover:bg-gray-100 focus:outline-none flex items-center space-x-1" title="列表设置">
+                        <i class="fas fa-cog text-lg"></i>
+                        <span class="text-sm">自定义字段</span>
+                    </button>
+                    <div x-show="open" 
+                         x-transition:enter="transition ease-out duration-100"
+                         x-transition:enter-start="transform opacity-0 scale-95"
+                         x-transition:enter-end="transform opacity-100 scale-100"
+                         x-transition:leave="transition ease-in duration-75"
+                         x-transition:leave-start="transform opacity-100 scale-100"
+                         x-transition:leave-end="transform opacity-0 scale-95"
+                         class="absolute right-0 mt-2 w-48 bg-white rounded-md shadow-lg border z-30 py-2 max-h-80 overflow-y-auto"
+                         style="display: none;">
+                        <div class="px-4 py-2 text-xs font-bold text-gray-500 border-b mb-2">显示字段</div>
+                        <template x-for="(col, key) in columns" :key="key">
+                            <label class="flex items-center px-4 py-1.5 hover:bg-gray-50 cursor-pointer">
+                                <input type="checkbox" x-model="col.visible" class="mr-2 rounded text-blue-600 focus:ring-blue-500">
+                                <span class="text-sm text-gray-700" x-text="col.label"></span>
+                            </label>
+                        </template>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Table -->
+            <div class="bg-white rounded-t shadow-sm overflow-x-auto border-t border-l border-r">
+                <table class="w-full text-left whitespace-nowrap">
+                    <thead class="bg-gray-50 border-b text-gray-500">
+                        <tr>
+                            <th class="p-3 w-10 sticky left-0 bg-gray-50 z-10"><input type="checkbox"></th>
+                            <th class="p-3 sticky left-10 bg-gray-50 z-10">计划名称 (层级)</th>
+                            <template x-for="(col, key) in columns" :key="key">
+                                <th class="p-3" x-show="col.visible">
+                                    <div class="inline-flex items-center gap-1">
+                                        <span x-text="col.label"></span>
+                                        <span x-show="col.hint" class="tip ml-0.5" :data-tip="col.hint">
+                                            <i class="fas fa-question-circle text-gray-400"></i>
+                                        </span>
+                                    </div>
+                                </th>
+                            </template>
+                            <th class="p-3 w-64 sticky right-0 bg-gray-50 z-10 shadow-l">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="plan in visiblePlans" :key="plan.id">
+                            <tr class="border-b hover:bg-blue-50 transition-colors">
+                                <td class="p-3 sticky left-0 bg-white z-10"><input type="checkbox"></td>
+                                <td class="p-3 sticky left-10 bg-white z-10">
+                                    <div :class="`flex items-center tree-indent-${plan.level}`">
+                                        <!-- Expand/Collapse Icon -->
+                                        <button 
+                                            @click="toggle(plan.id)" 
+                                            class="w-4 h-4 mr-2 flex items-center justify-center text-gray-400 hover:text-blue-600 focus:outline-none"
+                                            :class="{'invisible': !hasChildren(plan.id)}"
+                                        >
+                                            <i class="fas" :class="isExpanded(plan.id) ? 'fa-caret-down' : 'fa-caret-right'"></i>
+                                        </button>
+                                        
+                                        <span x-text="plan.name" class="font-medium text-gray-700"></span>
+                                    </div>
+                                </td>
+                                
+                                <td class="p-3 text-gray-500" x-show="columns.code.visible" x-text="plan.code"></td>
+                                <td class="p-3" x-show="columns.type.visible">
+                                    <span class="px-2 py-0.5 rounded text-xs bg-gray-100 text-gray-600" x-text="plan.type"></span>
+                                </td>
+                                <td class="p-3" x-show="columns.status.visible">
+                                    <span class="text-green-600 bg-green-50 px-2 py-0.5 rounded text-xs border border-green-200" x-show="plan.status === '已下发'">已下发</span>
+                                    <span class="text-gray-600 bg-gray-100 px-2 py-0.5 rounded text-xs border border-gray-200" x-show="plan.status === '草稿'">草稿</span>
+                                </td>
+                                <td class="p-3" x-show="columns.auditStatus.visible">
+                                    <span class="text-blue-600" x-show="plan.auditStatus === '已通过'"><i class="fas fa-check-circle"></i> 已通过</span>
+                                    <span class="text-orange-500" x-show="plan.auditStatus === '待审核'"><i class="fas fa-clock"></i> 待审核</span>
+                                </td>
+                                <td class="p-3 text-gray-600" x-show="columns.category.visible" x-text="plan.category"></td>
+                                <td class="p-3 text-xs text-gray-500" x-show="columns.period.visible" x-text="plan.period"></td>
+                                <td class="p-3 text-gray-600" x-show="columns.dept.visible" x-text="plan.dept"></td>
+                                <td class="p-3 text-gray-600" x-show="columns.manager.visible" x-text="plan.manager"></td>
+                                <td class="p-3 text-gray-600" x-show="columns.openTo.visible" x-text="plan.openTo"></td>
+                                <td class="p-3 text-center" x-show="columns.projectCount.visible" x-text="plan.projectCount"></td>
+                                <td class="p-3 text-center" x-show="columns.childPlanCount.visible" x-text="getChildPlanCount(plan.id)"></td>
+                                <td class="p-3 font-mono" x-show="columns.budget.visible" x-text="'¥' + plan.budget.toLocaleString()"></td>
+                                <td class="p-3 font-mono text-amber-600" x-show="columns.projectBudget.visible" x-text="plan.projectBudget != null ? '¥' + plan.projectBudget.toLocaleString() : '–'"></td>
+                                <td class="p-3 font-mono" x-show="columns.childBudget.visible"
+                                    :class="plan.childBudget == null ? 'text-gray-400' : plan.childBudget > 0 ? 'text-orange-600' : 'text-gray-500'"
+                                    x-text="plan.childBudget != null ? '¥' + plan.childBudget.toLocaleString() : '–'"></td>
+                                <td class="p-3 font-mono" x-show="columns.unallocated.visible"
+                                    :class="plan.unallocated == null ? 'text-gray-400' : plan.unallocated < 0 ? 'text-red-500' : 'text-green-600'"
+                                    x-text="plan.unallocated != null ? '¥' + plan.unallocated.toLocaleString() : '–'"></td>
+                                <td class="p-3 font-mono text-blue-600" x-show="columns.expense.visible" x-text="'¥' + plan.expense.toLocaleString()"></td>
+                                <td class="p-3" x-show="columns.tags.visible">
+                                    <div class="flex space-x-1">
+                                        <template x-for="tag in plan.tags" :key="tag">
+                                            <span class="px-1.5 py-0.5 rounded text-xs bg-blue-50 text-blue-600 border border-blue-100" x-text="tag"></span>
+                                        </template>
+                                    </div>
+                                </td>
+                                <td class="p-3 text-gray-600" x-show="columns.creator.visible" x-text="plan.creator"></td>
+                                <td class="p-3 text-xs text-gray-500" x-show="columns.createTime.visible" x-text="plan.createTime"></td>
+                                
+                                <td class="p-3 sticky right-0 bg-white z-10 shadow-l">
+                                    <div class="flex space-x-3 text-blue-600">
+                                        <a href="#" class="hover:underline">编辑</a>
+                                        <a href="#" class="hover:underline" title="监控详情" @click.prevent="currentView = 'monitor'">
+                                            监控
+                                        </a>
+                                        <a href="#" class="hover:text-red-600 text-gray-400" title="更多操作">
+                                            <i class="fas fa-ellipsis-h"></i>
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+            </div>
+            
+            <!-- Pagination (Fixed at bottom) -->
+            <div class="bg-white p-4 flex justify-between items-center border-t text-gray-500 shadow-md z-20">
+                <span>共 57 条</span>
+                <div class="flex space-x-1">
+                    <button class="px-2 py-1 border rounded hover:bg-gray-50">&lt;</button>
+                    <button class="px-2 py-1 border rounded bg-blue-600 text-white">1</button>
+                    <button class="px-2 py-1 border rounded hover:bg-gray-50">2</button>
+                    <button class="px-2 py-1 border rounded hover:bg-gray-50">3</button>
+                    <button class="px-2 py-1 border rounded hover:bg-gray-50">&gt;</button>
+                </div>
+            </div>
+            </div> <!-- End List View Area -->
+        </div>
+    </div>
+
+    <!-- Monitor View Area (Moved outside of Main Content to cover everything) -->
+    <div x-show="currentView === 'monitor'" class="fixed inset-0 z-[100] bg-gray-100 flex flex-col" x-data="monitorData()" x-cloak
+         x-transition:enter="transition ease-out duration-300"
+         x-transition:enter-start="opacity-0 transform scale-95"
+         x-transition:enter-end="opacity-100 transform scale-100"
+         x-transition:leave="transition ease-in duration-200"
+         x-transition:leave-start="opacity-100 transform scale-100"
+         x-transition:leave-end="opacity-0 transform scale-95">
+        
+        <!-- System-like Header specifically for Monitor View -->
+        <div class="bg-white shadow-sm flex-shrink-0 z-10 relative">
+            <div class="h-12 flex items-center px-6 justify-between border-b">
+                <div class="flex items-center space-x-4">
+                    <button @click="currentView = 'list'" class="text-gray-500 hover:text-blue-600 transition-colors flex items-center space-x-1" title="返回列表">
+                        <i class="fas fa-arrow-left"></i>
+                        <span class="font-medium text-sm">返回列表</span>
+                    </button>
+                    <div class="h-4 w-px bg-gray-300"></div>
+                    <span class="font-bold text-gray-800 text-lg">2024年度集团培训总计划 - 监控详情</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-6 space-y-4">
+            <!-- Header / Info Card -->
+            <div class="bg-white p-6 shadow-sm rounded border">
+                <div class="mb-5 pb-4 border-b">
+                    <span class="text-sm font-medium text-gray-700">计划概览</span>
+                </div>
+                <div class="space-y-4 text-sm">
+                    <div class="rounded-xl border border-gray-200 bg-slate-50 px-4 py-3">
+                        <div class="flex flex-col gap-4 lg:flex-row lg:items-start">
+                            <div class="flex-1 min-w-0">
+                                <div class="text-xs font-semibold tracking-wide text-blue-600 mb-2">本级计划数据</div>
+                                <div class="grid grid-cols-2 gap-x-6 gap-y-3">
+                                    <div>
+                                        <span class="text-gray-500 block mb-1">本级关联项目数</span>
+                                        <span class="font-medium text-base" x-text="parentPlan.projectCount"></span>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500 block mb-1">计划统筹预算</span>
+                                        <span class="font-medium text-base" x-text="'¥' + parentPlan.budget.toLocaleString()"></span>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500 block mb-1">本级计划总支出</span>
+                                        <span class="font-medium text-base" x-text="'¥' + parentPlan.expense.toLocaleString()"></span>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500 block mb-1">剩余可分配预算</span>
+                                        <span class="font-medium text-base"
+                                              :class="parentPlan.unallocated < 0 ? 'text-red-500' : 'text-green-600'"
+                                              x-text="'¥' + parentPlan.unallocated.toLocaleString()"></span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="hidden lg:block w-px self-stretch bg-gray-200"></div>
+                            <div class="flex-1 min-w-0 border-t border-gray-200 pt-4 lg:border-t-0 lg:pt-0">
+                                <div class="text-xs font-semibold tracking-wide text-amber-600 mb-2">子计划统计</div>
+                                <div class="grid grid-cols-2 gap-x-6 gap-y-3">
+                                    <div>
+                                        <span class="text-gray-500 block mb-1">关联子计划总数</span>
+                                        <span class="font-medium text-base text-blue-600" x-text="subPlansCount"></span>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500 block mb-1">已分配子计划预算</span>
+                                        <span class="font-medium text-base text-amber-600" x-text="'¥' + subPlansAllocatedBudget.toLocaleString()"></span>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500 block mb-1">子计划关联项目总数</span>
+                                        <span class="font-medium text-base" x-text="childPlanProjectCount"></span>
+                                    </div>
+                                    <div>
+                                        <span class="text-gray-500 block mb-1">子计划总支出</span>
+                                        <span class="font-medium text-base" x-text="'¥' + childPlanExpenseTotal.toLocaleString()"></span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-4 gap-y-4 gap-x-6">
+                    <div>
+                        <span class="text-gray-500 block mb-1">计划名称</span>
+                        <span class="font-medium">2024年度集团培训总计划</span>
+                    </div>
+                    <div>
+                        <span class="text-gray-500 block mb-1">计划编号</span>
+                        <span class="font-mono">20240101001</span>
+                    </div>
+                    <div>
+                        <span class="text-gray-500 block mb-1">计划分类</span>
+                        <span>年度计划</span>
+                    </div>
+                    <div>
+                        <span class="text-gray-500 block mb-1">创建人</span>
+                        <span>赵博文</span>
+                    </div>
+
+                    <div>
+                        <span class="text-gray-500 block mb-1">实施部门</span>
+                        <span>综合管理部</span>
+                    </div>
+                    <div>
+                        <span class="text-gray-500 block mb-1">负责人</span>
+                        <span>张三, 李四</span>
+                    </div>
+                    <div>
+                        <span class="text-gray-500 block mb-1">父计划</span>
+                        <span class="text-gray-400">-</span>
+                    </div>
+                    <div>
+                        <span class="text-gray-500 block mb-1">计划层级</span>
+                        <span class="text-blue-600 bg-blue-50 px-2 py-0.5 rounded text-xs border border-blue-200">一级</span>
+                    </div>
+                    <div class="col-span-4 text-xs text-gray-400">
+                        口径说明：计划统筹预算仅用于当前计划树的预算池展示；跨部门统计时，应累计各计划的本级计划占用预算，不直接累计计划统筹预算。
+                    </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- B&C Combined: 子计划监控 / 项目监控 -->
+            <div class="bg-white rounded shadow-sm border flex flex-col">
+                <!-- Outer Tab Header -->
+                <div class="px-5 border-b flex items-center justify-between flex-shrink-0">
+                    <div class="flex">
+                        <button class="py-3.5 px-1 mr-6 text-sm font-medium transition-colors"
+                                :class="monitorMainTab === 'subplans' ? 'text-blue-600 border-b-2 border-blue-600' : 'text-gray-500 hover:text-gray-700'"
+                                @click="monitorMainTab = 'subplans'">
+                            子计划监控
+                            <span class="text-xs font-normal ml-1 bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded-full" x-text="subPlansCount"></span>
+                        </button>
+                        <button class="py-3.5 px-1 text-sm font-medium transition-colors"
+                                :class="monitorMainTab === 'projects' ? 'text-blue-600 border-b-2 border-blue-600' : 'text-gray-500 hover:text-gray-700'"
+                                @click="monitorMainTab = 'projects'">
+                            项目监控
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Tab Panel: 子计划监控 -->
+                <div x-show="monitorMainTab === 'subplans'" class="flex flex-col">
+                    <!-- 筛选区 -->
+                    <div class="p-4 border-b bg-gray-50 flex items-center space-x-3">
+                        <input type="text" placeholder="子计划名称" class="border rounded px-3 py-1.5 text-sm w-44 focus:outline-none focus:border-blue-400 bg-white">
+                        <select class="border rounded px-3 py-1.5 text-sm w-32 bg-white focus:outline-none focus:border-blue-400">
+                            <option value="">计划类型</option>
+                            <option>年度计划</option>
+                            <option>季度计划</option>
+                            <option>月度计划</option>
+                        </select>
+                        <select class="border rounded px-3 py-1.5 text-sm w-32 bg-white focus:outline-none focus:border-blue-400">
+                            <option value="">实施部门</option>
+                            <option>产品部</option>
+                            <option>研发部门</option>
+                            <option>市场部</option>
+                            <option>运营部</option>
+                            <option>测试部</option>
+                        </select>
+                        <button class="bg-blue-600 text-white px-4 py-1.5 rounded hover:bg-blue-700 text-sm">查询</button>
+                        <button class="border text-gray-600 px-4 py-1.5 rounded hover:bg-gray-50 text-sm">重置</button>
+                    </div>
+                    <!-- 工具栏 -->
+                    <div class="px-4 py-3 border-b flex items-center space-x-2">
+                        <button class="bg-white border text-gray-600 px-3 py-1.5 rounded hover:bg-gray-50 text-sm flex items-center">
+                            <i class="fas fa-file-export text-xs mr-1.5"></i><span>导出</span>
+                        </button>
+                        <button @click="$dispatch('open-batch-create')" onclick="window.__openBatchCreateSubPlanDrawer && window.__openBatchCreateSubPlanDrawer()" data-open-batch-create-subplan class="bg-blue-600 text-white px-3 py-1.5 rounded hover:bg-blue-700 text-sm flex items-center">
+                            <i class="fas fa-plus-square text-xs mr-1.5"></i><span>批量新增子计划</span>
+                        </button>
+                    </div>
+                    <!-- 表格 -->
+                    <div class="overflow-x-auto">
+                    <table class="w-full text-left whitespace-nowrap text-sm">
+                        <thead class="bg-gray-50 border-b text-gray-500 text-xs">
+                            <tr>
+                                <th class="p-3 font-medium">计划名称</th>
+                                <th class="p-3 font-medium">计划类型</th>
+                                <th class="p-3 font-medium">计划期限</th>
+                                <th class="p-3 font-medium">实施部门</th>
+                                <th class="p-3 font-medium">计划统筹预算</th>
+                                <th class="p-3 font-medium">本级计划占用预算</th>
+                                <th class="p-3 font-medium">已分配子计划预算</th>
+                                <th class="p-3 font-medium">剩余可分配预算</th>
+                                <th class="p-3 font-medium">本级计划总支出</th>
+                                <th class="p-3 font-medium text-center">本级关联项目数</th>
+                                <th class="p-3 font-medium text-center">关联子计划总数</th>
+                                <th class="p-3 font-medium">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            <template x-for="sp in visibleSubPlans" :key="sp.id">
+                                <tr class="hover:bg-blue-50 transition-colors">
+                                    <td class="p-3">
+                                        <div class="flex items-center" :style="'padding-left: ' + ((sp.level - 2) * 1.25) + 'rem'">
+                                            <button @click="toggleTree(sp.id)" class="w-4 h-4 mr-2 flex items-center justify-center text-gray-400 hover:text-blue-600 focus:outline-none flex-shrink-0" :class="{'invisible': !sp.hasChildren}">
+                                                <i class="fas text-xs" :class="isTreeExpanded(sp.id) ? 'fa-caret-down' : 'fa-caret-right'"></i>
+                                            </button>
+                                            <span class="font-medium text-gray-700" x-text="sp.name"></span>
+                                        </div>
+                                    </td>
+                                    <td class="p-3"><span class="px-2 py-0.5 rounded text-xs bg-gray-100 text-gray-600" x-text="sp.type"></span></td>
+                                    <td class="p-3 text-gray-500 text-xs" x-text="sp.period"></td>
+                                    <td class="p-3 text-gray-600" x-text="sp.dept"></td>
+                                    <td class="p-3 font-mono text-gray-700" x-text="'¥' + sp.budget.toLocaleString()"></td>
+                                    <td class="p-3 font-mono text-amber-600" x-text="sp.projectBudget != null ? '¥' + sp.projectBudget.toLocaleString() : '–'"></td>
+                                    <td class="p-3 font-mono"
+                                        :class="sp.childBudget == null ? 'text-gray-400' : sp.childBudget > 0 ? 'text-orange-600' : 'text-gray-500'"
+                                        x-text="sp.childBudget != null ? '¥' + sp.childBudget.toLocaleString() : '–'"></td>
+                                    <td class="p-3 font-mono"
+                                        :class="sp.unallocated == null ? 'text-gray-400' : sp.unallocated < 0 ? 'text-red-500' : 'text-green-600'"
+                                        x-text="sp.unallocated != null ? '¥' + sp.unallocated.toLocaleString() : '–'"></td>
+                                    <td class="p-3 font-mono text-blue-600" x-text="'¥' + sp.expense.toLocaleString()"></td>
+                                    <td class="p-3 text-center text-gray-700" x-text="sp.projectCount"></td>
+                                    <td class="p-3 text-center text-gray-700" x-text="countSubPlanDescendants(sp.id)"></td>
+                                    <td class="p-3">
+                                        <div class="flex space-x-3 text-blue-600 text-sm">
+                                            <a href="#" class="hover:underline">编辑</a>
+                                            <a href="#" class="hover:underline">监控</a>
+                                            <a href="#" class="text-gray-400 hover:text-gray-600"><i class="fas fa-ellipsis-h"></i></a>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                    </div><!-- end overflow-x-auto -->
+                </div><!-- end 子计划监控 panel -->
+
+                <!-- Tab Panel: 项目监控 -->
+                <div x-show="monitorMainTab === 'projects'" class="flex flex-col">
+                <!-- Inner Filter Bar -->
+                <div class="p-4 border-b">
+                    <!-- Inner Tabs: 本级项目 / 全部项目 -->
+                    <div class="flex space-x-6 border-b mb-4">
+                        <button class="pb-2 px-1 text-sm font-medium transition-colors" 
+                                :class="activeTab === 'current' ? 'text-blue-600 border-b-2 border-blue-600' : 'text-gray-500 hover:text-gray-700'"
+                                @click="activeTab = 'current'">
+                            本级项目
+                        </button>
+                        <button class="pb-2 px-1 text-sm font-medium transition-colors" 
+                                :class="activeTab === 'all' ? 'text-blue-600 border-b-2 border-blue-600' : 'text-gray-500 hover:text-gray-700'"
+                                @click="activeTab = 'all'">
+                            全部项目<span class="text-xs text-gray-400 ml-1">（含子计划）</span>
+                        </button>
+                    </div>
+
+                    <!-- Filter Area with Background -->
+                    <div class="bg-gray-50 p-4 rounded mb-4 flex items-center space-x-4">
+                        <input type="text" placeholder="项目名称" class="border rounded px-3 py-1.5 text-sm w-48 focus:outline-none focus:border-blue-400 bg-white">
+                        
+                        <!-- Tree Plan Filter (Only for 'all' tab) -->
+                        <div class="relative" x-show="activeTab === 'all'" x-data="{ open: false, includeSub: false, search: '' }">
+                            <button @click="open = !open" class="border rounded px-3 py-1.5 text-sm w-40 bg-white focus:outline-none focus:border-blue-400 flex justify-between items-center text-gray-700 hover:bg-gray-50">
+                                <span class="truncate">子计划筛选</span>
+                                <i class="fas fa-chevron-down text-xs text-gray-400"></i>
+                            </button>
+                            
+                            <!-- Dropdown Panel -->
+                            <div x-show="open" @click.outside="open = false" 
+                                 class="absolute top-full left-0 mt-1 w-72 bg-white border rounded shadow-xl z-50 flex flex-col"
+                                 style="display: none;">
+                                
+                                <!-- Header: Include Sub + Search -->
+                                <div class="p-3 border-b space-y-2">
+                                    <div class="flex justify-end">
+                                        <label class="flex items-center space-x-1 cursor-pointer select-none">
+                                            <input type="checkbox" x-model="includeSub" class="rounded text-blue-600 focus:ring-blue-500 h-4 w-4">
+                                            <span class="text-xs text-gray-600">包含子类</span>
+                                        </label>
+                                    </div>
+                                    <div class="relative">
+                                        <input type="text" x-model="search" placeholder="请输入搜索关键字" class="w-full border rounded px-3 py-1.5 text-xs focus:outline-none focus:border-blue-400 pr-8">
+                                        <i class="fas fa-search absolute right-2.5 top-2 text-gray-400 text-xs"></i>
+                                    </div>
+                                </div>
+
+                                <!-- Tree Body -->
+                                <div class="max-h-60 overflow-y-auto p-2 space-y-1">
+                                    <!-- Tree Node: Root -->
+                                    <div class="flex items-center p-1 hover:bg-gray-50 rounded group">
+                                        <button class="w-4 h-4 flex items-center justify-center text-gray-400 mr-1"><i class="fas fa-caret-down"></i></button>
+                                        <input type="checkbox" class="mr-2 rounded text-blue-600 cursor-pointer">
+                                        <i class="fas fa-folder text-blue-500 mr-2"></i>
+                                        <span class="text-sm text-gray-700 cursor-pointer">全部分类</span>
+                                    </div>
+                                    
+                                    <!-- Tree Node: Level 1 -->
+                                    <div class="pl-5 flex items-center p-1 hover:bg-gray-50 rounded group">
+                                        <button class="w-4 h-4 flex items-center justify-center text-gray-400 mr-1 invisible"><i class="fas fa-caret-right"></i></button>
+                                        <input type="checkbox" class="mr-2 rounded text-blue-600 cursor-pointer">
+                                        <i class="fas fa-file text-blue-400 mr-2"></i>
+                                        <span class="text-sm text-gray-700 cursor-pointer">新分</span>
+                                    </div>
+
+                                    <!-- Tree Node: Level 1 with Children -->
+                                    <div class="pl-5 flex items-center p-1 hover:bg-gray-50 rounded group">
+                                        <button class="w-4 h-4 flex items-center justify-center text-gray-400 mr-1"><i class="fas fa-caret-down"></i></button>
+                                        <input type="checkbox" class="mr-2 rounded text-blue-600 cursor-pointer">
+                                        <i class="fas fa-folder text-blue-500 mr-2"></i>
+                                        <span class="text-sm text-gray-700 cursor-pointer">混学功能</span>
+                                    </div>
+
+                                    <!-- Tree Node: Level 2 -->
+                                    <div class="pl-10 flex items-center p-1 hover:bg-gray-50 rounded group">
+                                        <button class="w-4 h-4 flex items-center justify-center text-gray-400 mr-1"><i class="fas fa-caret-down"></i></button>
+                                        <input type="checkbox" class="mr-2 rounded text-blue-600 cursor-pointer">
+                                        <i class="fas fa-folder text-blue-500 mr-2"></i>
+                                        <span class="text-sm text-gray-700 cursor-pointer">作业</span>
+                                    </div>
+                                    
+                                    <!-- Tree Node: Level 3 -->
+                                    <div class="pl-16 flex items-center p-1 hover:bg-gray-50 rounded group">
+                                        <button class="w-4 h-4 flex items-center justify-center text-gray-400 mr-1"><i class="fas fa-caret-right"></i></button>
+                                        <input type="checkbox" class="mr-2 rounded text-blue-600 cursor-pointer">
+                                        <i class="fas fa-folder text-blue-500 mr-2"></i>
+                                        <span class="text-sm text-gray-700 cursor-pointer">图文作业</span>
+                                    </div>
+                                    
+                                    <!-- Tree Node: Level 3 (More examples) -->
+                                    <div class="pl-16 flex items-center p-1 hover:bg-gray-50 rounded group">
+                                        <button class="w-4 h-4 flex items-center justify-center text-gray-400 mr-1"><i class="fas fa-caret-right"></i></button>
+                                        <input type="checkbox" class="mr-2 rounded text-blue-600 cursor-pointer">
+                                        <i class="fas fa-folder text-blue-500 mr-2"></i>
+                                        <span class="text-sm text-gray-700 cursor-pointer">11</span>
+                                    </div>
+                                </div>
+
+                                <!-- Footer -->
+                                <div class="p-2 border-t bg-gray-50 flex justify-end space-x-2">
+                                    <button @click="open = false" class="px-3 py-1 bg-white border rounded text-xs text-gray-600 hover:bg-gray-100">取消</button>
+                                    <button @click="open = false" class="px-3 py-1 bg-blue-600 text-white rounded text-xs hover:bg-blue-700">确定</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 计划类型筛选（仅全部项目tab显示） -->
+                        <select class="border rounded px-3 py-1.5 text-sm w-32 bg-white focus:outline-none focus:border-blue-400" x-show="activeTab === 'all'">
+                            <option value="">计划类型</option>
+                            <option>年度计划</option>
+                            <option>季度计划</option>
+                            <option>月度计划</option>
+                        </select>
+                        <select class="border rounded px-3 py-1.5 text-sm w-32 bg-white focus:outline-none focus:border-blue-400">
+                                    <option>项目类型</option>
+                                    <option>时光易培</option>
+                                    <option>面授管理</option>
+                                    <option>安排课程</option>
+                                    <option>学习地图</option>
+                                    <option>考试</option>
+                                    <option>调查</option>
+                                    <option>评估</option>
+                                </select>
+                        <button class="bg-blue-600 text-white px-4 py-1.5 rounded hover:bg-blue-700 text-sm">查询</button>
+                        <button class="border text-gray-600 px-4 py-1.5 rounded hover:bg-gray-50 text-sm">重置</button>
+                    </div>
+
+                    <!-- Toolbar (Batch Operations) -->
+                    <div class="mb-4 flex justify-between items-center">
+                        <div class="flex space-x-2">
+                            <button class="bg-white border text-gray-600 px-4 py-1.5 rounded hover:bg-gray-50 text-sm">
+                                <i class="fas fa-file-export mr-1"></i> 导出
+                            </button>
+                            <!-- Create Project Dropdown -->
+                            <div class="relative" x-data="{ open: false }" @mouseenter="open = true" @mouseleave="open = false">
+                                <button class="border text-gray-600 px-4 py-1.5 rounded hover:bg-gray-50 text-sm flex items-center space-x-1">
+                                    <span>创建项目</span>
+                                    <i class="fas fa-chevron-down text-xs"></i>
+                                </button>
+                                <div x-show="open"
+                                     x-transition:enter="transition ease-out duration-100"
+                                     x-transition:enter-start="transform opacity-0 scale-95"
+                                     x-transition:enter-end="transform opacity-100 scale-100"
+                                     x-transition:leave="transition ease-in duration-75"
+                                     x-transition:leave-start="transform opacity-100 scale-100"
+                                     x-transition:leave-end="transform opacity-0 scale-95"
+                                     class="absolute left-0 mt-1 w-36 bg-white rounded-md shadow-lg border z-20 py-1"
+                                     style="display: none;">
+                                    <a href="#" @click.prevent="openCreateProjectDrawer(activeTab); open = false" class="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100">
+                                        <i class="fas fa-graduation-cap mr-1.5 text-orange-500"></i> 时光易培
+                                    </a>
+                                </div>
+                            </div>
+                            <!-- Batch Change Plan Button -->
+                            <button @click="openBatchChangePlanDrawer()"
+                                    :disabled="!tabProjects.some(p => p.selected)"
+                                    :class="tabProjects.some(p => p.selected) ? 'text-gray-700 hover:bg-gray-50 border-gray-300' : 'text-gray-300 cursor-not-allowed bg-gray-50 border-gray-200'"
+                                    class="border px-4 py-1.5 rounded text-sm flex items-center space-x-1.5">
+                                <i class="fas fa-exchange-alt text-xs"></i>
+                                <span>批量修改计划</span>
+                                <span x-show="tabProjects.some(p => p.selected)"
+                                      class="bg-blue-600 text-white text-xs rounded-full w-4 h-4 flex items-center justify-center leading-none"
+                                      x-text="tabProjects.filter(p => p.selected).length"
+                                      style="display:none;"></span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Project List Table -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left whitespace-nowrap">
+                        <thead class="bg-gray-50 border-b text-gray-500 text-xs uppercase">
+                            <tr>
+                                <th class="p-3 w-10"><input type="checkbox" x-model="selectAll"></th>
+                                <th class="p-3">项目名称</th>
+                                <th class="p-3">项目编号</th>
+                                <th class="p-3">项目类型</th>
+                                <th class="p-3">项目状态</th>
+                                <th class="p-3">项目期限</th>
+                                <th class="p-3">实施部门</th>
+                                <!-- Dynamic Column: Only show in 'all' tab -->
+                                <th class="p-3 text-blue-600" x-show="activeTab === 'all'">
+                                    <i class="fas fa-level-up-alt"></i> 所属计划
+                                </th>
+                                <th class="p-3 text-blue-600" x-show="activeTab === 'all'">
+                                    <i class="fas fa-layer-group"></i> 计划层级
+                                </th>
+                                <th class="p-3">下发人数</th>
+                                <th class="p-3">通过人数</th>
+                                <th class="p-3">项目支出</th>
+                                <th class="p-3">费用结算部门</th>
+                                <th class="p-3">创建人</th>
+                                <th class="p-3">创建时间</th>
+                                <th class="p-3">项目标签</th>
+                                <th class="p-3">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            <template x-for="project in tabProjects" :key="project.id">
+                                <tr class="hover:bg-blue-50 transition-colors">
+                                    <td class="p-3"><input type="checkbox" x-model="project.selected"></td>
+                                    <td class="p-3 font-medium text-gray-700" x-text="project.name"></td>
+                                    <td class="p-3 text-gray-500 font-mono text-xs" x-text="project.code"></td>
+                                    <td class="p-3"><span class="px-2 py-1 bg-gray-100 rounded text-xs text-gray-600" x-text="project.type"></span></td>
+                                    <td class="p-3">
+                                        <span class="text-green-600 text-xs border border-green-200 bg-green-50 px-2 py-0.5 rounded" x-show="project.status === '已结束'">已结束</span>
+                                        <span class="text-blue-600 text-xs border border-blue-200 bg-blue-50 px-2 py-0.5 rounded" x-show="project.status === '进行中'">进行中</span>
+                                    </td>
+                                    <td class="p-3 text-gray-600 text-xs" x-text="project.period"></td>
+                                    <td class="p-3 text-gray-600" x-text="project.dept"></td>
+                                    
+                                    <!-- Dynamic Column Content -->
+                                    <td class="p-3" x-show="activeTab === 'all'">
+                                        <span class="text-xs text-gray-500" x-show="project.isOwn">（本级）</span>
+                                        <span class="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded border border-blue-100" x-show="!project.isOwn" x-text="project.planName"></span>
+                                    </td>
+                                    
+                                    <td class="p-3" x-show="activeTab === 'all'">
+                                        <span class="text-xs px-2 py-0.5 rounded border" 
+                                              :class="{
+                                                  'text-gray-500 bg-gray-50 border-gray-200': project.level === '一级',
+                                                  'text-blue-600 bg-blue-50 border-blue-200': project.level === '二级',
+                                                  'text-indigo-600 bg-indigo-50 border-indigo-200': project.level === '三级',
+                                                  'text-purple-600 bg-purple-50 border-purple-200': project.level === '四级',
+                                                  'text-pink-600 bg-pink-50 border-pink-200': project.level === '五级'
+                                              }"
+                                              x-text="project.level"></span>
+                                    </td>
+
+                                    <td class="p-3 text-center" x-text="project.issuedCount"></td>
+                                    <td class="p-3 text-center" x-text="project.passedCount"></td>
+                                    <td class="p-3 font-mono text-gray-600" x-text="'¥' + project.cost.toLocaleString()"></td>
+                                    <td class="p-3 text-gray-600" x-text="project.costDept"></td>
+                                    <td class="p-3 text-gray-600" x-text="project.creator"></td>
+                                    <td class="p-3 text-gray-500 text-xs" x-text="project.createTime"></td>
+                                    <td class="p-3">
+                                        <div class="flex space-x-1">
+                                            <template x-for="tag in project.tags" :key="tag">
+                                                <span class="px-1.5 py-0.5 rounded text-xs bg-blue-50 text-blue-600 border border-blue-100" x-text="tag"></span>
+                                            </template>
+                                        </div>
+                                    </td>
+                                    <td class="p-3">
+                                        <a href="#" class="text-blue-600 hover:underline text-sm">详情</a>
+                                    </td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+                
+                <!-- Pagination -->
+                <div class="p-4 flex justify-between items-center text-sm text-gray-500 border-t bg-gray-50 rounded-b">
+                    <span x-text="'共 ' + displayProjects.length + ' 条'"></span>
+                    <div class="flex space-x-1">
+                        <button class="px-2 py-1 border rounded hover:bg-white bg-white">&lt;</button>
+                        <button class="px-2 py-1 border rounded bg-blue-600 text-white">1</button>
+                        <button class="px-2 py-1 border rounded hover:bg-white bg-white">&gt;</button>
+                    </div>
+                </div>
+                </div><!-- end 项目监控 panel -->
+            </div><!-- end B&C combined -->
+        </div>
+
+    <!-- Create Project Drawer -->
+    <template x-teleport="body">
+    <div class="fixed inset-0 overflow-hidden" style="z-index:9999; display:none;" x-show="createProjectDrawerOpen" x-cloak>
+        <!-- Overlay -->
+        <div class="absolute inset-0 bg-gray-500 bg-opacity-75 transition-opacity"
+             @click="createProjectDrawerOpen = false"
+             x-transition:enter="ease-in-out duration-300"
+             x-transition:enter-start="opacity-0"
+             x-transition:enter-end="opacity-100"
+             x-transition:leave="ease-in-out duration-300"
+             x-transition:leave-start="opacity-100"
+             x-transition:leave-end="opacity-0">
+        </div>
+        <!-- Panel: 2/3 screen from right -->
+        <div class="absolute inset-y-0 right-0 flex" style="width: 66.667%;">
+            <div class="relative w-full h-full bg-white shadow-xl flex flex-col"
+                 x-show="createProjectDrawerOpen"
+                 x-transition:enter="transform transition ease-in-out duration-300"
+                 x-transition:enter-start="translate-x-full"
+                 x-transition:enter-end="translate-x-0"
+                 x-transition:leave="transform transition ease-in-out duration-300"
+                 x-transition:leave-start="translate-x-0"
+                 x-transition:leave-end="translate-x-full">
+
+                <!-- Title bar -->
+                <div class="px-6 py-4 border-b bg-white flex items-center justify-between flex-shrink-0">
+                    <h2 class="text-base font-semibold text-gray-900">批量创建项目</h2>
+                    <button @click="createProjectDrawerOpen = false" class="text-gray-400 hover:text-gray-500">
+                        <i class="fas fa-times text-lg"></i>
+                    </button>
+                </div>
+                <!-- Chevron Step Nav -->
+                <div class="flex flex-shrink-0 px-6 py-3 bg-white border-b">
+                    <div class="flex w-full" style="height:44px;">
+                        <div class="flex flex-1 items-center justify-center space-x-2 text-sm font-medium rounded-l"
+                             :class="createProjectStep >= 1 ? 'text-white' : 'text-gray-400'"
+                             :style="createProjectStep >= 1 ? 'background:#1e40af;' : 'background:#e5e7eb;'"
+                             style="clip-path:polygon(0 0,calc(100% - 16px) 0,100% 50%,calc(100% - 16px) 100%,0 100%);">
+                        <span class="w-6 h-6 rounded-full border-2 border-current flex items-center justify-center text-xs font-bold">1</span>
+                        <span>创建项目</span>
+                    </div>
+                    <div class="flex flex-1 items-center justify-center space-x-2 text-sm font-medium"
+                         :class="createProjectStep >= 2 ? 'text-white' : 'text-gray-400'"
+                         :style="createProjectStep >= 2 ? 'background:#1e40af;' : 'background:#e5e7eb;'"
+                         style="clip-path:polygon(16px 0,100% 0,100% 100%,16px 100%,0 50%); margin-left:-1px;">
+                        <span class="w-6 h-6 rounded-full border-2 border-current flex items-center justify-center text-xs font-bold">2</span>
+                        <span>关联计划</span>
+                    </div>
+                    </div>
+                </div>
+
+                <!-- Content -->
+                <div class="flex-1 overflow-y-auto p-6">
+
+                    <!-- Step 1: 创建项目（多行表格） -->
+                    <div x-show="createProjectStep === 1">
+                        <div class="border rounded overflow-x-auto">
+                            <table class="text-left border-collapse text-sm" style="min-width:820px;width:100%;">
+                                <thead class="bg-gray-50 text-gray-700 border-b">
+                                    <tr>
+                                        <th class="p-3 w-10 text-center font-medium">序号</th>
+                                        <th class="p-3 font-medium" style="min-width:120px;">项目编号</th>
+                                        <th class="p-3 font-medium" style="min-width:140px;"><span class="text-red-500 mr-0.5">*</span>项目名称</th>
+                                        <th class="p-3 font-medium" style="min-width:100px;"><span class="text-red-500 mr-0.5">*</span>项目分类</th>
+                                        <th class="p-3 font-medium" style="min-width:160px;"><span class="text-red-500 mr-0.5">*</span>开始时间</th>
+                                        <th class="p-3 font-medium" style="min-width:90px;">负责人工号</th>
+                                        <th class="p-3 font-medium" style="min-width:100px;"><span class="text-red-500 mr-0.5">*</span>实施部门</th>
+                                        <th class="p-3 w-12 text-center font-medium">操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y text-gray-700">
+                                    <template x-for="(row, idx) in createProjectRows" :key="row.id">
+                                        <tr class="hover:bg-gray-50">
+                                            <td class="p-3 text-center text-gray-400 text-xs" x-text="idx + 1"></td>
+                                            <td class="p-3">
+                                                <input type="text" x-model="row.code" placeholder="留空自动生成"
+                                                    class="w-full border rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500 text-gray-500 italic bg-gray-50">
+                                            </td>
+                                            <td class="p-3">
+                                                <input type="text" x-model="row.name" placeholder="请输入..."
+                                                    class="w-full border rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500">
+                                            </td>
+                                            <td class="p-3">
+                                                <div class="border rounded px-2 py-1.5 text-sm text-gray-400 bg-white cursor-pointer hover:border-blue-400 flex justify-between items-center">
+                                                    <span>请选择</span><i class="fas fa-chevron-down text-xs text-gray-300"></i>
+                                                </div>
+                                            </td>
+                                            <td class="p-3">
+                                                <input type="datetime-local" x-model="row.startTime"
+                                                    class="w-full border rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500">
+                                            </td>
+                                            <td class="p-3">
+                                                <input type="text" x-model="row.managerCode" placeholder="工号"
+                                                    class="w-full border rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500">
+                                            </td>
+                                            <td class="p-3">
+                                                <div class="border rounded px-2 py-1.5 text-sm text-gray-400 bg-white cursor-pointer hover:border-blue-400 flex justify-between items-center">
+                                                    <span x-text="row.dept || '请选择'"></span><i class="fas fa-chevron-down text-xs text-gray-300"></i>
+                                                </div>
+                                            </td>
+                                            <td class="p-3 text-center">
+                                                <button @click="removeProjectRow(row.id)" class="text-blue-600 hover:text-red-500 text-sm">删除</button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="mt-3">
+                            <button @click="addProjectRow()"
+                                    class="border border-dashed border-blue-400 text-blue-600 px-4 py-2 rounded text-sm hover:bg-blue-50 flex items-center justify-center w-full">
+                                <i class="fas fa-plus mr-2"></i><span>添加项目</span>
+                            </button>
+                        </div>
+                        <div class="mt-4 bg-amber-50 border border-amber-200 rounded p-4 text-sm">
+                            <p class="font-medium text-amber-800 mb-2">注意事项：</p>
+                            <ol class="space-y-1 list-decimal list-inside text-amber-700 leading-relaxed">
+                                <li>带 * 号的为必填字段；</li>
+                                <li>项目编号与已有项目编号相同时，则该条项目记录无法导入；</li>
+                                <li>如果项目编号空着不写，则系统随机生成。</li>
+                            </ol>
+                        </div>
+                    </div>
+
+                    <!-- Step 2: 关联计划 -->
+                    <div x-show="createProjectStep === 2">
+                        <!-- 本级项目入口：只读展示当前计划 -->
+                        <div x-show="createProjectFrom === 'current'" class="border rounded overflow-hidden">
+                            <div class="px-4 py-3 bg-gray-50 border-b text-sm text-gray-500">所属计划（只读，不可修改）</div>
+                            <div class="px-4 py-4 flex items-center space-x-3">
+                                <div class="w-8 h-8 rounded bg-blue-100 flex items-center justify-center flex-shrink-0">
+                                    <i class="fas fa-calendar-alt text-blue-600 text-sm"></i>
+                                </div>
+                                <div>
+                                    <div class="text-sm font-medium text-gray-800">2024年度集团培训总计划</div>
+                                    <div class="text-xs text-gray-400 mt-0.5">一级计划 · 2024-01-01 ~ 2024-12-31</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 全部项目入口：树形复选 -->
+                        <div x-show="createProjectFrom === 'all'">
+                            <p class="text-sm text-gray-500 mb-3">请选择要关联的计划（可多选）</p>
+                            <div class="border rounded overflow-hidden">
+                                <table class="w-full text-left text-sm">
+                                    <thead class="bg-gray-50 border-b text-xs text-gray-500">
+                                        <tr>
+                                            <th class="p-3 w-8">
+                                                <input type="checkbox" class="rounded text-blue-600 cursor-pointer">
+                                            </th>
+                                            <th class="p-3 font-medium">计划名称</th>
+                                            <th class="p-3 font-medium">计划类型</th>
+                                            <th class="p-3 font-medium">实施部门</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="divide-y divide-gray-100">
+                                        <template x-for="sp in visibleSubPlans" :key="sp.id">
+                                            <tr class="hover:bg-blue-50 transition-colors">
+                                                <td class="p-3">
+                                                    <input type="checkbox" class="rounded text-blue-600 cursor-pointer"
+                                                           :checked="selectedPlanIds.includes(sp.id)"
+                                                           @change="selectedPlanIds.includes(sp.id) ? selectedPlanIds = selectedPlanIds.filter(i => i !== sp.id) : selectedPlanIds.push(sp.id)">
+                                                </td>
+                                                <td class="p-3">
+                                                    <div class="flex items-center" :style="'padding-left: ' + ((sp.level - 2) * 1.5) + 'rem'">
+                                                        <button x-show="sp.hasChildren" @click="toggleTree(sp.id)"
+                                                                class="mr-1.5 text-gray-400 hover:text-gray-600 w-4 flex-shrink-0">
+                                                            <i class="fas text-xs" :class="isTreeExpanded(sp.id) ? 'fa-chevron-down' : 'fa-chevron-right'"></i>
+                                                        </button>
+                                                        <span x-show="!sp.hasChildren" class="mr-1.5 w-4 flex-shrink-0"></span>
+                                                        <i class="fas fa-calendar-alt text-blue-400 mr-1.5 flex-shrink-0 text-xs"></i>
+                                                        <span x-text="sp.name" class="text-gray-800"></span>
+                                                    </div>
+                                                </td>
+                                                <td class="p-3 text-gray-500" x-text="sp.type"></td>
+                                                <td class="p-3 text-gray-500" x-text="sp.dept"></td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                </div><!-- end content -->
+
+                <!-- Footer -->
+                <div class="px-6 py-4 bg-gray-50 border-t flex justify-end space-x-3 flex-shrink-0">
+                    <button @click="createProjectDrawerOpen = false"
+                            class="px-4 py-2 border rounded text-sm text-gray-700 hover:bg-gray-100 bg-white">取消</button>
+                    <button x-show="createProjectStep === 2"
+                            @click="createProjectStep = 1"
+                            class="px-4 py-2 border rounded text-sm text-gray-700 hover:bg-gray-100 bg-white"
+                            style="display: none;">上一步</button>
+                    <button x-show="createProjectStep === 1"
+                            @click="nextCreateProjectStep()"
+                            class="px-4 py-2 bg-blue-600 text-white rounded text-sm hover:bg-blue-700">下一步</button>
+                    <button x-show="createProjectStep === 2"
+                            @click="createProjectDrawerOpen = false"
+                            class="px-4 py-2 bg-blue-600 text-white rounded text-sm hover:bg-blue-700"
+                            style="display: none;">确认创建</button>
+                </div>
+
+            </div>
+        </div>
+    </div><!-- end Create Project Drawer -->
+    </template>
+
+    <!-- Batch Change Plan Drawer -->
+    <template x-teleport="body">
+    <div class="fixed inset-0 overflow-hidden" style="z-index:9999;" x-show="batchChangePlanDrawerOpen">
+        <!-- Overlay -->
+        <div class="absolute inset-0 bg-gray-900 bg-opacity-50"
+             @click="batchChangePlanDrawerOpen = false"
+             x-transition:enter="ease-in-out duration-300"
+             x-transition:enter-start="opacity-0"
+             x-transition:enter-end="opacity-100"
+             x-transition:leave="ease-in-out duration-300"
+             x-transition:leave-start="opacity-100"
+             x-transition:leave-end="opacity-0"></div>
+        <!-- Panel -->
+        <div class="absolute inset-y-0 right-0 flex flex-col bg-white shadow-xl"
+             style="width: 40%;"
+             x-transition:enter="transform transition ease-in-out duration-300"
+             x-transition:enter-start="translate-x-full"
+             x-transition:enter-end="translate-x-0"
+             x-transition:leave="transform transition ease-in-out duration-300"
+             x-transition:leave-start="translate-x-0"
+             x-transition:leave-end="translate-x-full">
+            <!-- Header -->
+            <div class="px-6 py-4 border-b flex items-center justify-between flex-shrink-0">
+                <div class="flex items-center space-x-3">
+                    <span class="text-base font-semibold text-gray-800">批量修改计划</span>
+                    <span class="text-xs bg-blue-50 text-blue-600 border border-blue-200 px-2 py-0.5 rounded-full"
+                          x-text="'已选 ' + tabProjects.filter(p => p.selected).length + ' 个项目'"></span>
+                </div>
+                <button @click="batchChangePlanDrawerOpen = false" class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times text-lg"></i>
+                </button>
+            </div>
+            <!-- Selected Projects Summary -->
+            <div class="px-6 py-3 bg-blue-50 border-b flex-shrink-0">
+                <p class="text-xs text-blue-700 font-medium mb-1.5">将为以下项目修改关联计划：</p>
+                <div class="flex flex-wrap gap-1.5">
+                    <template x-for="p in tabProjects.filter(p => p.selected)" :key="p.id">
+                        <span class="text-xs bg-white border border-blue-200 text-blue-700 px-2 py-0.5 rounded" x-text="p.name"></span>
+                    </template>
+                </div>
+            </div>
+            <!-- Content: Plan Tree -->
+            <div class="flex-1 overflow-y-auto px-6 py-5">
+                <p class="text-sm text-gray-600 mb-3">选择要关联的目标计划</p>
+                <div class="border rounded overflow-hidden">
+                    <table class="w-full text-left text-sm">
+                        <thead class="bg-gray-50 border-b text-xs text-gray-500">
+                            <tr>
+                                <th class="p-3 w-8"></th>
+                                <th class="p-3 font-medium">计划名称</th>
+                                <th class="p-3 font-medium">计划类型</th>
+                                <th class="p-3 font-medium">实施部门</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            <template x-for="sp in visibleSubPlans" :key="sp.id">
+                                <tr class="hover:bg-blue-50 transition-colors cursor-pointer"
+                                    :class="batchChangePlanTargetId === sp.id ? 'bg-blue-50 ring-1 ring-inset ring-blue-200' : ''"
+                                    @click="batchChangePlanTargetId = sp.id">
+                                    <td class="p-3">
+                                        <input type="radio" name="batchChangePlanTarget" class="text-blue-600 cursor-pointer"
+                                               :checked="batchChangePlanTargetId === sp.id"
+                                               @change="batchChangePlanTargetId = sp.id">
+                                    </td>
+                                    <td class="p-3">
+                                        <div class="flex items-center" :style="'padding-left: ' + ((sp.level - 2) * 1.5) + 'rem'">
+                                            <button x-show="sp.hasChildren" @click.stop="toggleTree(sp.id)"
+                                                    class="mr-1.5 text-gray-400 hover:text-gray-600 w-4 flex-shrink-0">
+                                                <i class="fas text-xs" :class="isTreeExpanded(sp.id) ? 'fa-chevron-down' : 'fa-chevron-right'"></i>
+                                            </button>
+                                            <span x-show="!sp.hasChildren" class="mr-1.5 w-4 flex-shrink-0"></span>
+                                            <i class="fas fa-calendar-alt text-blue-400 mr-1.5 flex-shrink-0 text-xs"></i>
+                                            <span x-text="sp.name" class="text-gray-800"></span>
+                                        </div>
+                                    </td>
+                                    <td class="p-3 text-gray-500" x-text="sp.type"></td>
+                                    <td class="p-3 text-gray-500" x-text="sp.dept"></td>
+                                </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <!-- Footer -->
+            <div class="px-6 py-4 bg-gray-50 border-t flex justify-end space-x-3 flex-shrink-0">
+                <button @click="batchChangePlanDrawerOpen = false"
+                        class="px-4 py-2 border rounded text-sm text-gray-700 hover:bg-gray-100 bg-white">取消</button>
+                <button @click="batchChangePlanDrawerOpen = false"
+                        :disabled="!batchChangePlanTargetId"
+                        :class="batchChangePlanTargetId ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-gray-200 text-gray-400 cursor-not-allowed'"
+                        class="px-4 py-2 rounded text-sm">确认修改</button>
+            </div>
+        </div>
+    </div><!-- end Batch Change Plan Drawer -->
+    </template>
+    </div><!-- end monitorData container -->
+
+    <!-- Create Plan Drawer -->
+    <div class="fixed inset-0 overflow-hidden z-50" x-show="drawerOpen" style="display: none;">
+        <div class="absolute inset-0 overflow-hidden">
+            <!-- Background Overlay -->
+            <div class="absolute inset-0 bg-gray-500 bg-opacity-75 transition-opacity" 
+                 @click="drawerOpen = false"
+                 x-show="drawerOpen"
+                 x-transition:enter="ease-in-out duration-500"
+                 x-transition:enter-start="opacity-0"
+                 x-transition:enter-end="opacity-100"
+                 x-transition:leave="ease-in-out duration-500"
+                 x-transition:leave-start="opacity-100"
+                 x-transition:leave-end="opacity-0">
+            </div>
+
+            <!-- Drawer Panel -->
+            <section class="absolute inset-y-0 right-0 pl-10 max-w-full flex">
+                <div class="w-screen max-w-2xl" 
+                     x-show="drawerOpen"
+                     x-transition:enter="transform transition ease-in-out duration-500 sm:duration-700"
+                     x-transition:enter-start="translate-x-full"
+                     x-transition:enter-end="translate-x-0"
+                     x-transition:leave="transform transition ease-in-out duration-500 sm:duration-700"
+                     x-transition:leave-start="translate-x-0"
+                     x-transition:leave-end="translate-x-full">
+                    
+                    <div class="h-full flex flex-col bg-white shadow-xl overflow-hidden">
+                        <!-- Header -->
+                        <div class="px-6 py-4 bg-white border-b flex items-center justify-between flex-shrink-0">
+                            <h2 class="text-lg font-medium text-gray-900">新增计划</h2>
+                            <button @click="drawerOpen = false" class="text-gray-400 hover:text-gray-500">
+                                <i class="fas fa-times text-lg"></i>
+                            </button>
+                        </div>
+
+                        <!-- Content -->
+                        <div class="p-6 space-y-6 flex-1 overflow-y-auto">
+                            <!-- Field: 计划编号 -->
+                            <div class="flex items-center">
+                                <label class="w-24 text-right mr-4 text-gray-700 text-sm"><span class="text-red-500 mr-1">*</span>计划编号</label>
+                                <input type="text" value="20260313105118170" class="flex-1 border rounded px-3 py-2 text-sm bg-gray-50 focus:outline-none focus:border-blue-500" readonly>
+                            </div>
+
+                            <!-- Field: 计划名称 -->
+                            <div class="flex items-center">
+                                <label class="w-24 text-right mr-4 text-gray-700 text-sm"><span class="text-red-500 mr-1">*</span>计划名称</label>
+                                <input type="text" placeholder="请输入" class="flex-1 border rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-500">
+                            </div>
+
+                            <!-- Field: 计划分类 -->
+                            <div class="flex items-center">
+                                <label class="w-24 text-right mr-4 text-gray-700 text-sm"><span class="text-red-500 mr-1">*</span>计划分类</label>
+                                <select class="flex-1 border rounded px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500">
+                                    <option value="" disabled selected>请选择</option>
+                                    <option>培训类</option>
+                                    <option>技术类</option>
+                                    <option>销售类</option>
+                                </select>
+                            </div>
+
+                            <!-- Field: 关联父计划 -->
+                            <div class="flex items-center cursor-pointer" @click="parentPlanDrawerOpen = true">
+                                <label class="w-24 text-right mr-4 text-gray-700 text-sm">关联父计划</label>
+                                <div class="flex-1 relative">
+                                    <input type="text" :value="selectedParentPlan ? selectedParentPlan.name : ''" placeholder="请选择" class="w-full border rounded px-3 py-2 text-sm focus:outline-none bg-white cursor-pointer" readonly>
+                                    <i class="fas fa-search absolute right-3 top-2.5 text-gray-400"></i>
+                                </div>
+                            </div>
+
+                            <!-- Field: 计划期限 -->
+                            <div class="flex items-center">
+                                <label class="w-24 text-right mr-4 text-gray-700 text-sm"><span class="text-red-500 mr-1">*</span>计划期限</label>
+                                <div class="flex-1 flex items-center border rounded px-3 py-2 text-sm focus-within:border-blue-500">
+                                    <input type="text" placeholder="开始时间" class="flex-1 focus:outline-none w-20">
+                                    <span class="mx-2 text-gray-400">-</span>
+                                    <input type="text" placeholder="结束时间" class="flex-1 focus:outline-none w-20 text-right">
+                                    <i class="fas fa-calendar-alt text-gray-400 ml-2"></i>
+                                </div>
+                            </div>
+
+                            <!-- Field: 实施部门 -->
+                            <div class="flex items-center">
+                                <label class="w-24 text-right mr-4 text-gray-700 text-sm"><span class="text-red-500 mr-1">*</span>实施部门</label>
+                                <select class="flex-1 border rounded px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500">
+                                    <option value="" disabled selected>选择组织</option>
+                                    <option>综合管理部</option>
+                                    <option>技术部</option>
+                                    <option>销售部</option>
+                                </select>
+                            </div>
+
+                            <!-- Field: 协助实施部门 -->
+                            <div class="flex items-start">
+                                <label class="w-24 text-right mr-4 text-gray-700 text-sm mt-2">协助实施部门</label>
+                                <div class="flex-1">
+                                    <div class="relative" @click.outside="planAssistDepartmentDropdownOpen = false">
+                                        <button type="button" @click="planAssistDepartmentDropdownOpen = !planAssistDepartmentDropdownOpen" class="w-full border rounded px-3 py-2 text-sm flex items-center justify-between bg-white" :class="planAssistDepartments.length ? 'text-gray-700' : 'text-gray-400'">
+                                            <span class="truncate" x-text="planAssistDepartments.length ? planAssistDepartments.join('、') : '可选'"></span>
+                                            <i class="fas fa-chevron-down text-xs text-gray-400"></i>
+                                        </button>
+                                        <div x-show="planAssistDepartmentDropdownOpen" class="absolute z-50 mt-1 w-full bg-white border rounded shadow p-2 space-y-1" style="display: none;">
+                                            <template x-for="dept in departmentOptions" :key="'plan-assist-' + dept">
+                                                <label class="flex items-center space-x-2 text-sm text-gray-700 cursor-pointer">
+                                                    <input type="checkbox" class="rounded text-blue-600" :checked="planAssistDepartments.includes(dept)" @change="togglePlanAssistDepartmentSelection(dept)">
+                                                    <span x-text="dept"></span>
+                                                </label>
+                                            </template>
+                                        </div>
+                                    </div>
+                                    <p class="text-xs text-gray-400 mt-1">仅用于协同展示和筛选，不参与预算与费用统计</p>
+                                </div>
+                            </div>
+
+                            <!-- Field: 计划统筹预算 -->
+                            <div class="flex items-start">
+                                <label class="w-24 text-right mr-4 text-gray-700 text-sm">计划统筹预算</label>
+                                <div class="flex-1">
+                                    <div class="relative">
+                                        <input type="number" value="0" class="w-full border rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-500 pr-8">
+                                        <div class="absolute right-0 top-0 bottom-0 flex flex-col border-l">
+                                            <button class="flex-1 px-1 hover:bg-gray-100 text-xs text-gray-500"><i class="fas fa-caret-up"></i></button>
+                                            <button class="flex-1 px-1 hover:bg-gray-100 text-xs text-gray-500 border-t"><i class="fas fa-caret-down"></i></button>
+                                        </div>
+                                    </div>
+                                    <p class="text-xs text-gray-400 mt-1">预算与费用归口均以实施部门为准；协助实施部门仅用于协同展示</p>
+                                </div>
+                            </div>
+
+                            <!-- Field: 负责人 -->
+                            <div class="flex items-start">
+                                <label class="w-24 text-right mr-4 text-gray-700 text-sm mt-2"><span class="text-red-500 mr-1">*</span>负责人</label>
+                                <div class="flex-1">
+                                    <select class="w-full border rounded px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500">
+                                        <option value="" disabled selected>选择人员</option>
+                                        <option>张三</option>
+                                        <option>李四</option>
+                                    </select>
+                                    <p class="text-xs text-gray-400 mt-1">最多添加5名管理员，拥有计划编辑权限</p>
+                                </div>
+                            </div>
+
+                            <!-- Field: 计划开放范围 -->
+                            <div class="flex items-start">
+                                <label class="w-24 text-right mr-4 text-gray-700 text-sm mt-0.5">计划开放范围</label>
+                                <div class="flex-1">
+                                    <div class="flex items-center space-x-6 mb-1">
+                                        <label class="flex items-center cursor-pointer">
+                                            <input type="radio" name="scope" class="text-blue-600 focus:ring-blue-500" checked>
+                                            <span class="ml-2 text-sm text-gray-700">指定人员</span>
+                                        </label>
+                                        <label class="flex items-center cursor-pointer">
+                                            <input type="radio" name="scope" class="text-blue-600 focus:ring-blue-500">
+                                            <span class="ml-2 text-sm text-gray-700">指定组织</span>
+                                        </label>
+                                    </div>
+                                    <p class="text-xs text-gray-400">最多添加60名管理员，拥有计划关联权限</p>
+                                </div>
+                            </div>
+
+                            <!-- Field: 添加人员 -->
+                            <div class="flex items-center">
+                                <label class="w-24 text-right mr-4 text-gray-700 text-sm">添加人员</label>
+                                <select class="flex-1 border rounded px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500">
+                                    <option value="" disabled selected>选择人员</option>
+                                </select>
+                            </div>
+
+                            <!-- Field: 参与人数 -->
+                            <div class="flex items-center">
+                                <label class="w-24 text-right mr-4 text-gray-700 text-sm">参与人数</label>
+                                <input type="text" placeholder="请输入" class="flex-1 border rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-500">
+                            </div>
+
+                            <!-- Field: 标签 -->
+                            <div class="flex items-center">
+                                <label class="w-24 text-right mr-4 text-gray-700 text-sm">标签</label>
+                                <select class="flex-1 border rounded px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500">
+                                    <option value="" disabled selected>请选择</option>
+                                    <option>年度</option>
+                                    <option>季度</option>
+                                </select>
+                            </div>
+
+                            <!-- Field: 计划等级 -->
+                            <div class="flex items-center">
+                                <label class="w-24 text-right mr-4 text-gray-700 text-sm">计划等级</label>
+                                <select class="flex-1 border rounded px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500">
+                                    <option value="" disabled selected>请选择</option>
+                                    <option>高</option>
+                                    <option>中</option>
+                                    <option>低</option>
+                                </select>
+                            </div>
+
+                            <!-- Field: 计划类型 -->
+                            <div class="flex items-center">
+                                <label class="w-24 text-right mr-4 text-gray-700 text-sm">计划类型</label>
+                                <select class="flex-1 border rounded px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500">
+                                    <option value="" disabled selected>请选择</option>
+                                    <option>年度计划</option>
+                                    <option>季度计划</option>
+                                    <option>月度计划</option>
+                                </select>
+                            </div>
+
+                            <!-- Field: 培训方式 -->
+                            <div class="flex items-center pb-20">
+                                <label class="w-24 text-right mr-4 text-gray-700 text-sm">培训方式</label>
+                                <select class="flex-1 border rounded px-3 py-2 text-sm bg-white focus:outline-none focus:border-blue-500">
+                                    <option value="" disabled selected>请选择</option>
+                                    <option>线上</option>
+                                    <option>线下</option>
+                                    <option>混合</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Footer -->
+                        <div class="px-6 py-4 bg-gray-50 border-t flex justify-end space-x-3 flex-shrink-0">
+                            <button @click="drawerOpen = false" class="px-4 py-2 border rounded text-sm text-gray-700 hover:bg-white bg-white">取消</button>
+                            <button @click="drawerOpen = false" class="px-4 py-2 bg-blue-600 text-white rounded text-sm hover:bg-blue-700">保存</button>
+                            <button @click="drawerOpen = false" class="px-4 py-2 bg-blue-600 text-white rounded text-sm hover:bg-blue-700">保存并提交审核</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+        
+        <!-- Parent Plan Selection Drawer (Nested inside Create Plan Drawer) -->
+        <div class="absolute inset-0 overflow-hidden z-[60]" x-show="parentPlanDrawerOpen" style="display: none;" x-cloak>
+            <div class="absolute inset-0 overflow-hidden">
+                <!-- Background Overlay -->
+                <div class="absolute inset-0 bg-gray-500 bg-opacity-75 transition-opacity" 
+                     @click="parentPlanDrawerOpen = false"
+                     x-show="parentPlanDrawerOpen"
+                     x-transition:enter="ease-in-out duration-500"
+                     x-transition:enter-start="opacity-0"
+                     x-transition:enter-end="opacity-100"
+                     x-transition:leave="ease-in-out duration-500"
+                     x-transition:leave-start="opacity-100"
+                     x-transition:leave-end="opacity-0">
+                </div>
+
+                <!-- Drawer Panel -->
+                <section class="absolute inset-y-0 right-0 pl-10 max-w-full flex">
+                    <div class="w-screen max-w-3xl" 
+                         x-show="parentPlanDrawerOpen"
+                         x-transition:enter="transform transition ease-in-out duration-500 sm:duration-700"
+                         x-transition:enter-start="translate-x-full"
+                         x-transition:enter-end="translate-x-0"
+                         x-transition:leave="transform transition ease-in-out duration-500 sm:duration-700"
+                         x-transition:leave-start="translate-x-0"
+                         x-transition:leave-end="translate-x-full">
+                        
+                        <div class="h-full flex flex-col bg-white shadow-xl">
+                            <!-- Header -->
+                            <div class="px-6 py-4 bg-white border-b flex items-center justify-between">
+                                <h2 class="text-lg font-medium text-gray-900">选择父级计划</h2>
+                                <button @click="parentPlanDrawerOpen = false" class="text-gray-400 hover:text-gray-500">
+                                    <i class="fas fa-times text-lg"></i>
+                                </button>
+                            </div>
+
+                            <!-- Filter Area -->
+                            <div class="px-6 py-4 border-b bg-gray-50 flex justify-end items-center space-x-2">
+                                <span class="text-sm text-gray-600">计划编号/计划名称:</span>
+                                <input type="text" placeholder="请输入计划编号/计划名称..." class="border rounded px-3 py-1.5 text-sm w-64 focus:outline-none focus:border-blue-500">
+                                <button class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm hover:bg-blue-700">筛选</button>
+                            </div>
+
+                            <!-- Table Content -->
+                            <div class="flex-1 overflow-y-auto p-6">
+                                <table class="w-full text-left border-collapse">
+                                    <thead class="bg-gray-50 text-gray-500 text-sm">
+                                        <tr>
+                                            <th class="p-3 w-12 border-b"></th>
+                                            <th class="p-3 border-b font-medium">计划编号</th>
+                                            <th class="p-3 border-b font-medium">计划名称</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody class="text-sm text-gray-700">
+                                        <template x-for="plan in parentPlanCandidates" :key="plan.code">
+                                            <tr class="hover:bg-gray-50 cursor-pointer" @click="tempSelectedParentPlan = plan">
+                                                <td class="p-3 border-b text-center">
+                                                    <div class="flex items-center justify-center">
+                                                        <input type="radio" name="parentPlan" 
+                                                               :checked="tempSelectedParentPlan && tempSelectedParentPlan.code === plan.code"
+                                                               class="h-4 w-4 text-blue-600 border-gray-300 focus:ring-blue-500 cursor-pointer">
+                                                    </div>
+                                                </td>
+                                                <td class="p-3 border-b text-gray-500 font-mono" x-text="plan.code"></td>
+                                                <td class="p-3 border-b" x-text="plan.name"></td>
+                                            </tr>
+                                        </template>
+                                    </tbody>
+                                </table>
+                                
+                                <!-- Pagination -->
+                                <div class="mt-4 flex justify-end items-center space-x-2 text-sm text-gray-500">
+                                    <button class="px-2 py-1 hover:text-blue-600 disabled:opacity-50">&lt;</button>
+                                    <button class="px-2 py-1 border border-blue-600 text-blue-600 rounded">1</button>
+                                    <button class="px-2 py-1 hover:text-blue-600">2</button>
+                                    <button class="px-2 py-1 hover:text-blue-600">&gt;</button>
+                                </div>
+                            </div>
+
+                            <!-- Footer -->
+                            <div class="px-6 py-4 bg-gray-50 border-t flex justify-end space-x-3">
+                                <button @click="parentPlanDrawerOpen = false" class="px-4 py-2 border rounded text-sm text-gray-700 hover:bg-white bg-white">取消</button>
+                                <button @click="confirmParentPlan()" class="px-4 py-2 bg-blue-600 text-white rounded text-sm hover:bg-blue-700">确定</button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    <!-- Parent Plan Selection Drawer -->
+    <div class="fixed inset-0 overflow-hidden z-[60]" x-show="parentPlanDrawerOpen" style="display: none;">
+        <div class="absolute inset-0 overflow-hidden">
+            <!-- Background Overlay -->
+            <div class="absolute inset-0 bg-gray-500 bg-opacity-75 transition-opacity" 
+                 @click="parentPlanDrawerOpen = false"
+                 x-show="parentPlanDrawerOpen"
+                 x-transition:enter="ease-in-out duration-500"
+                 x-transition:enter-start="opacity-0"
+                 x-transition:enter-end="opacity-100"
+                 x-transition:leave="ease-in-out duration-500"
+                 x-transition:leave-start="opacity-100"
+                 x-transition:leave-end="opacity-0">
+            </div>
+
+            <!-- Drawer Panel -->
+            <section class="absolute inset-y-0 right-0 pl-10 max-w-full flex">
+                <div class="w-screen max-w-3xl" 
+                     x-show="parentPlanDrawerOpen"
+                     x-transition:enter="transform transition ease-in-out duration-500 sm:duration-700"
+                     x-transition:enter-start="translate-x-full"
+                     x-transition:enter-end="translate-x-0"
+                     x-transition:leave="transform transition ease-in-out duration-500 sm:duration-700"
+                     x-transition:leave-start="translate-x-0"
+                     x-transition:leave-end="translate-x-full">
+                    
+                    <div class="h-full flex flex-col bg-white shadow-xl">
+                        <!-- Header -->
+                        <div class="px-6 py-4 bg-white border-b flex items-center justify-between">
+                            <h2 class="text-lg font-medium text-gray-900">选择父级计划</h2>
+                            <button @click="parentPlanDrawerOpen = false" class="text-gray-400 hover:text-gray-500">
+                                <i class="fas fa-times text-lg"></i>
+                            </button>
+                        </div>
+
+                        <!-- Filter Area -->
+                        <div class="px-6 py-4 border-b bg-gray-50 flex justify-end items-center space-x-2">
+                            <span class="text-sm text-gray-600">计划编号/计划名称:</span>
+                            <input type="text" placeholder="请输入计划编号/计划名称..." class="border rounded px-3 py-1.5 text-sm w-64 focus:outline-none focus:border-blue-500">
+                            <button class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm hover:bg-blue-700">筛选</button>
+                        </div>
+
+                        <!-- Table Content -->
+                        <div class="flex-1 overflow-y-auto p-6">
+                            <table class="w-full text-left border-collapse">
+                                <thead class="bg-gray-50 text-gray-500 text-sm">
+                                    <tr>
+                                        <th class="p-3 w-12 border-b"></th>
+                                        <th class="p-3 border-b font-medium">计划编号</th>
+                                        <th class="p-3 border-b font-medium">计划名称</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="text-sm text-gray-700">
+                                    <template x-for="plan in parentPlanCandidates" :key="plan.code">
+                                        <tr class="hover:bg-gray-50 cursor-pointer" @click="tempSelectedParentPlan = plan">
+                                            <td class="p-3 border-b text-center">
+                                                <div class="flex items-center justify-center">
+                                                    <input type="radio" name="parentPlan" 
+                                                           :checked="tempSelectedParentPlan && tempSelectedParentPlan.code === plan.code"
+                                                           class="h-4 w-4 text-blue-600 border-gray-300 focus:ring-blue-500 cursor-pointer">
+                                                </div>
+                                            </td>
+                                            <td class="p-3 border-b text-gray-500 font-mono" x-text="plan.code"></td>
+                                            <td class="p-3 border-b" x-text="plan.name"></td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                            
+                            <!-- Pagination -->
+                            <div class="mt-4 flex justify-end items-center space-x-2 text-sm text-gray-500">
+                                <button class="px-2 py-1 hover:text-blue-600 disabled:opacity-50">&lt;</button>
+                                <button class="px-2 py-1 border border-blue-600 text-blue-600 rounded">1</button>
+                                <button class="px-2 py-1 hover:text-blue-600">2</button>
+                                <button class="px-2 py-1 hover:text-blue-600">&gt;</button>
+                            </div>
+                        </div>
+
+                        <!-- Footer -->
+                        <div class="px-6 py-4 bg-gray-50 border-t flex justify-end space-x-3">
+                            <button @click="parentPlanDrawerOpen = false" class="px-4 py-2 border rounded text-sm text-gray-700 hover:bg-white bg-white">取消</button>
+                            <button @click="confirmParentPlan()" class="px-4 py-2 bg-blue-600 text-white rounded text-sm hover:bg-blue-700">确定</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <script>
+        function planData() {
+            const generateSubPlanCode = () => {
+                const now = new Date();
+                const year = now.getFullYear();
+                const month = String(now.getMonth() + 1).padStart(2, '0');
+                const day = String(now.getDate()).padStart(2, '0');
+                const randomFive = String(Math.floor(Math.random() * 100000)).padStart(5, '0');
+                return `${year}${month}${day}${randomFive}`;
+            };
+
+            const createSubPlan = () => ({
+                id: Date.now() + Math.floor(Math.random() * 1000),
+                code: generateSubPlanCode(),
+                name: '',
+                type: '',
+                startTime: '',
+                endTime: '',
+                budget: '',
+                dept: '',
+                assistDepartments: [],
+                assistDepartmentDropdownOpen: false
+            });
+
+            return {
+                currentView: 'list', // View State: 'list' | 'monitor'
+                drawerOpen: false, // Create Plan Drawer State
+                batchCreateSubPlanDrawerOpen: false, // Batch Create Sub-Plan Drawer State
+                departmentOptions: ['产品部', '研发部门', '市场部', '运营部', '测试部'],
+                planAssistDepartments: [],
+                planAssistDepartmentDropdownOpen: false,
+                
+                // Batch Create Sub-Plans Data
+                subPlans: [createSubPlan()],
+
+                openCreatePlanDrawer() {
+                    this.planAssistDepartments = [];
+                    this.planAssistDepartmentDropdownOpen = false;
+                    this.drawerOpen = true;
+                },
+
+                openBatchCreateSubPlanDrawer() {
+                    this.resetSubPlans();
+                    this.batchCreateSubPlanDrawerOpen = true;
+                },
+
+                resetSubPlans() {
+                    this.subPlans = [createSubPlan()];
+                },
+                
+                addSubPlan() {
+                    this.subPlans.push(createSubPlan());
+                },
+                
+                removeSubPlan(id) {
+                    this.subPlans = this.subPlans.filter(p => p.id !== id);
+                    if (this.subPlans.length === 0) {
+                        this.addSubPlan();
+                    }
+                },
+
+                toggleAssistDepartmentSelection(id, department) {
+                    const subPlan = this.subPlans.find(item => item.id === id);
+                    if (!subPlan) return;
+                    if (subPlan.assistDepartments.includes(department)) {
+                        subPlan.assistDepartments = subPlan.assistDepartments.filter(item => item !== department);
+                    } else {
+                        subPlan.assistDepartments = [...subPlan.assistDepartments, department];
+                    }
+                },
+
+                togglePlanAssistDepartmentSelection(department) {
+                    if (this.planAssistDepartments.includes(department)) {
+                        this.planAssistDepartments = this.planAssistDepartments.filter(item => item !== department);
+                    } else {
+                        this.planAssistDepartments = [...this.planAssistDepartments, department];
+                    }
+                },
+
+                parentPlanDrawerOpen: false, // Parent Plan Selection Drawer State
+                selectedParentPlan: null, // Actually selected parent plan
+                tempSelectedParentPlan: null, // Temporarily selected in drawer
+                
+                // Confirm selection
+                confirmParentPlan() {
+                    this.selectedParentPlan = this.tempSelectedParentPlan;
+                    this.parentPlanDrawerOpen = false;
+                },
+
+                // Mock data for parent plan candidates
+                parentPlanCandidates: [
+                    { code: '20240430155320922', name: '大范甘迪辅导费修改一下名字' },
+                    { code: '20250715193816205', name: '计划创建测试' },
+                    { code: '122', name: '项目部年度培训计划' },
+                    { code: '2024043015533554', name: 'wdefdsvdsfdsf1111' },
+                    { code: '1211111', name: '1111' },
+                    { code: '213123123123123122', name: '啊飒飒法撒旦法123123123123' },
+                    { code: '1111121', name: '一二三四五六七八九十十一十二十三十四十五十六十七十八' },
+                    { code: '007', name: '007' },
+                    { code: '22233', name: '重新编33333辑了' },
+                    { code: '122212', name: '审核一下' },
+                ],
+                
+                sidebarOpen: true, // Sidebar Toggle State
+                columns: {
+                    code: { label: '计划编号', visible: true },
+                    type: { label: '计划类型', visible: true },
+                    status: { label: '计划状态', visible: true },
+                    auditStatus: { label: '审核状态', visible: true },
+                    category: { label: '计划分类', visible: true },
+                    period: { label: '计划期限', visible: true },
+                    dept: { label: '实施部门', visible: true },
+                    manager: { label: '负责人', visible: true },
+                    openTo: { label: '计划开放人员', visible: true },
+                    projectCount: { label: '本级关联项目数', visible: true },
+                    childPlanCount: { label: '关联子计划总数', visible: true },
+                    budget: { label: '计划统筹预算', visible: true, hint: '本计划自身的统筹预算总额（预算池）；未设置预算时显示 -' },
+                    projectBudget: { label: '本级计划占用预算', visible: false },
+                    childBudget: { label: '已分配子计划预算', visible: false },
+                    unallocated: { label: '剩余可分配预算', visible: true, hint: '公式：计划统筹预算 − 本级计划占用预算 − 已分配子计划预算；项目创建时即计入占用；红色表示超预算，绿色表示有余量' },
+                    expense: { label: '本级计划总支出', visible: false },
+                    tags: { label: '标签', visible: true },
+                    creator: { label: '创建人', visible: true },
+                    createTime: { label: '创建时间', visible: true }
+                },
+                expanded: new Set([1]), // Default expand root
+                plans: [
+                    // Level 1
+                    { 
+                        id: 1, parentId: null, level: 1, 
+                        name: '2024年度集团培训总计划', code: '20240101001', type: '年度计划', status: '已下发', auditStatus: '已通过', category: '培训类', period: '2024-01-01 ~ 2024-12-31',
+                        dept: '综合管理部', manager: '张三', openTo: '全员', projectCount: 12, budget: 1000000, projectBudget: 250000, childBudget: 500000, unallocated: 250000, expense: 150000, tags: ['年度', '重点'], creator: 'Admin', createTime: '2023-12-01'
+                    },
+                    // Level 2 (Children of 1)
+                    { 
+                        id: 2, parentId: 1, level: 2, 
+                        name: '第一季度技术部培训', code: '20240101002', type: '季度计划', status: '已下发', auditStatus: '已通过', category: '技术类', period: '2024-01-01 ~ 2024-03-31',
+                        dept: '技术部', manager: '李四', openTo: '技术部', projectCount: 3, budget: 300000, projectBudget: 100000, childBudget: 130000, unallocated: 70000, expense: 50000, tags: ['季度', '技术'], creator: '李四', createTime: '2023-12-15'
+                    },
+                    { 
+                        id: 3, parentId: 1, level: 2, 
+                        name: '第一季度销售部培训', code: '20240101003', type: '季度计划', status: '已下发', auditStatus: '已通过', category: '销售类', period: '2024-01-01 ~ 2024-03-31',
+                        dept: '销售部', manager: '王五', openTo: '销售部', projectCount: 2, budget: 200000, projectBudget: 120000, childBudget: 0, unallocated: 80000, expense: 20000, tags: ['季度', '销售'], creator: '王五', createTime: '2023-12-20'
+                    },
+                    // Level 3 (Children of 2)
+                    { 
+                        id: 4, parentId: 2, level: 3, 
+                        name: '1月Java高阶研修', code: '20240101004', type: '月度计划', status: '草稿', auditStatus: '待审核', category: '技术类', period: '2024-01-10 ~ 2024-01-20',
+                        dept: '技术部', manager: '赵六', openTo: 'Java组', projectCount: 1, budget: 50000, projectBudget: 35000, childBudget: 0, unallocated: 15000, expense: 0, tags: ['高阶', 'Java'], creator: '赵六', createTime: '2024-01-05'
+                    },
+                    { 
+                        id: 5, parentId: 2, level: 3, 
+                        name: '2月前端架构演进', code: '20240101005', type: '月度计划', status: '草稿', auditStatus: '待审核', category: '技术类', period: '2024-02-15 ~ 2024-02-25',
+                        dept: '技术部', manager: '钱七', openTo: '前端组', projectCount: 1, budget: 80000, projectBudget: 60000, childBudget: 0, unallocated: 20000, expense: 0, tags: ['架构', '前端'], creator: '钱七', createTime: '2024-01-15'
+                    },
+                    // Independent Plan
+                    { 
+                        id: 6, parentId: null, level: 1, 
+                        name: '2024新员工入职特训', code: '20240202001', type: '专项计划', status: '已下发', auditStatus: '已通过', category: '培训类', period: '2024-03-01 ~ 2024-03-07',
+                        dept: '人力资源部', manager: '孙八', openTo: '新员工', projectCount: 1, budget: 150000, projectBudget: 150000, childBudget: 0, unallocated: 0, expense: 150000, tags: ['新人', '特训'], creator: '孙八', createTime: '2024-02-01'
+                    },
+                ],
+                
+                // Toggle expand/collapse
+                toggle(id) {
+                    if (this.expanded.has(id)) {
+                        this.expanded.delete(id);
+                    } else {
+                        this.expanded.add(id);
+                    }
+                },
+                
+                isExpanded(id) {
+                    return this.expanded.has(id);
+                },
+                
+                hasChildren(id) {
+                    return this.plans.some(p => p.parentId === id);
+                },
+
+                getChildPlanCount(id) {
+                    const children = this.plans.filter(p => p.parentId === id);
+                    return children.reduce((total, child) => total + 1 + this.getChildPlanCount(child.id), 0);
+                },
+
+                // Logic to show visible rows based on expansion state
+                get visiblePlans() {
+                    const result = [];
+                    // Helper to recursively add children if parent is expanded
+                    const addChildren = (parentId) => {
+                        const children = this.plans.filter(p => p.parentId === parentId);
+                        children.forEach(child => {
+                            result.push(child);
+                            if (this.expanded.has(child.id)) {
+                                addChildren(child.id);
+                            }
+                        });
+                    };
+                    
+                    // Start with root items (parentId === null)
+                    this.plans.filter(p => p.parentId === null).forEach(root => {
+                        result.push(root);
+                        if (this.expanded.has(root.id)) {
+                            addChildren(root.id);
+                        }
+                    });
+                    
+                    return result;
+                }
+            }
+        }
+
+        function monitorData() {
+            return {
+                monitorMainTab: 'subplans', // Main Monitor Tab: 'subplans' | 'projects'
+                activeTab: 'current', // Inner Project Tab: 'current' | 'all'
+                
+                // Parent Plan Data
+                parentPlan: {
+                    budget: 1000000,
+                    childBudget: 500000,
+                    unallocated: 250000,
+                    projectCount: 1,
+                    expense: 150000
+                },
+
+                // Sub-Plan Tree Data
+                subPlanTree: [
+                    { id: 2, parentId: 1, level: 2, name: '第一季度技术部培训', type: '季度计划', period: '2024-01-01 ~ 2024-03-31', dept: '技术部', budget: 300000, projectBudget: 100000, childBudget: 130000, unallocated: 70000, expense: 50000, projectCount: 3, hasChildren: true },
+                    { id: 3, parentId: 1, level: 2, name: '第一季度销售部培训', type: '季度计划', period: '2024-01-01 ~ 2024-03-31', dept: '销售部', budget: 200000, projectBudget: 120000, childBudget: 0, unallocated: 80000, expense: 20000, projectCount: 2, hasChildren: false },
+                    { id: 4, parentId: 2, level: 3, name: '1月Java高阶研修', type: '月度计划', period: '2024-01-10 ~ 2024-01-20', dept: '技术部', budget: 50000, projectBudget: 35000, childBudget: 0, unallocated: 15000, expense: 0, projectCount: 1, hasChildren: false },
+                    { id: 5, parentId: 2, level: 3, name: '2月前端架构演进', type: '月度计划', period: '2024-02-15 ~ 2024-02-25', dept: '技术部', budget: 80000, projectBudget: 60000, childBudget: 0, unallocated: 20000, expense: 0, projectCount: 1, hasChildren: false },
+                ],
+                treeExpandedIds: [2],
+                
+                // Create Project Drawer
+                createProjectDrawerOpen: false,
+                createProjectStep: 1,
+                createProjectFrom: 'current', // 'current' | 'all'
+                createProjectRows: [],
+                _cpRowSeq: 0,
+                selectedPlanIds: [],
+
+                // Batch Change Plan Drawer
+                batchChangePlanDrawerOpen: false,
+                batchChangePlanTargetId: null,
+                openBatchChangePlanDrawer() {
+                    this.batchChangePlanTargetId = null;
+                    this.batchChangePlanDrawerOpen = true;
+                },
+
+                openCreateProjectDrawer(from) {
+                    this.createProjectFrom = from;
+                    this.createProjectStep = 1;
+                    this.createProjectRows = [];
+                    this._cpRowSeq = 0;
+                    this.selectedPlanIds = [];
+                    this.addProjectRow();
+                    this.createProjectDrawerOpen = true;
+                },
+                addProjectRow() {
+                    this._cpRowSeq++;
+                    const lastDept = this.createProjectRows.length > 0 ? this.createProjectRows[this.createProjectRows.length - 1].dept : '';
+                    this.createProjectRows.push({
+                        id: this._cpRowSeq,
+                        code: '',
+                        name: '',
+                        category: '',
+                        startTime: new Date().toISOString().slice(0, 16),
+                        managerCode: '',
+                        dept: lastDept
+                    });
+                },
+                removeProjectRow(id) {
+                    this.createProjectRows = this.createProjectRows.filter(r => r.id !== id);
+                },
+                nextCreateProjectStep() {
+                    const now = new Date();
+                    const pad = (n, l = 2) => String(n).padStart(l, '0');
+                    const base = String(now.getFullYear()) + pad(now.getMonth()+1) + pad(now.getDate()) + pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds());
+                    this.createProjectRows.forEach((row, i) => {
+                        if (!row.code) row.code = base + pad(now.getMilliseconds(), 3) + pad(i+1);
+                    });
+                    this.createProjectStep = 2;
+                },
+
+                isTreeExpanded(id) { return this.treeExpandedIds.includes(id); },
+                toggleTree(id) {
+                    if (this.treeExpandedIds.includes(id)) {
+                        this.treeExpandedIds = this.treeExpandedIds.filter(i => i !== id);
+                    } else {
+                        this.treeExpandedIds.push(id);
+                    }
+                },
+                get visibleSubPlans() {
+                    const result = [];
+                    const addChildren = (parentId) => {
+                        this.subPlanTree.filter(p => p.parentId === parentId).forEach(child => {
+                            result.push(child);
+                            if (this.treeExpandedIds.includes(child.id)) { addChildren(child.id); }
+                        });
+                    };
+                    addChildren(1);
+                    return result;
+                },
+
+                countSubPlanDescendants(id) {
+                    const children = this.subPlanTree.filter(p => p.parentId === id);
+                    return children.reduce((total, child) => total + 1 + this.countSubPlanDescendants(child.id), 0);
+                },
+
+                get subPlansCount() {
+                    return this.countSubPlanDescendants(1);
+                },
+
+                get subPlansAllocatedBudget() {
+                    return this.subPlanTree
+                        .filter(plan => plan.parentId === 1)
+                        .reduce((total, plan) => total + (plan.budget || 0), 0);
+                },
+
+                get childPlanProjectCount() {
+                    return this.subPlanTree.reduce((total, plan) => total + (plan.projectCount || 0), 0);
+                },
+
+                get childPlanExpenseTotal() {
+                    return this.subPlanTree.reduce((total, plan) => total + (plan.expense || 0), 0);
+                },
+
+                // Projects Data Pool
+                allProjects: [
+                    // Parent's own projects
+                    { 
+                        id: 101, name: '2024年度管理干部大会', code: 'PROJ-001', type: '面授管理', status: '已结束', 
+                        period: '2024-01-15 ~ 2024-01-17', dept: '综合部', issuedCount: 50, passedCount: 48, cost: 150000, 
+                        costDept: '综合部', creator: '赵博文', createTime: '2023-12-25', tags: ['年度', '重点'],
+                        isOwn: true, planName: '2024年度集团培训总计划', level: '一级', selected: false 
+                    },
+                    
+                    // Children's projects
+                    { 
+                        id: 201, name: 'Java高阶第一期', code: 'PROJ-002', type: '时光易培', status: '进行中', 
+                        period: '2024-01-10 ~ 2024-01-20', dept: '技术部', issuedCount: 30, passedCount: 0, cost: 50000, 
+                        costDept: '技术部', creator: '李四', createTime: '2024-01-05', tags: ['高阶', 'Java'],
+                        isOwn: false, planName: '1月Java高阶研修', level: '二级', selected: false 
+                    },
+                    { 
+                        id: 202, name: '销售话术实战演练', code: 'PROJ-003', type: '面授管理', status: '已结束', 
+                        period: '2024-02-01 ~ 2024-02-03', dept: '销售部', issuedCount: 40, passedCount: 38, cost: 20000, 
+                        costDept: '销售部', creator: '王五', createTime: '2024-01-15', tags: ['实战', '销售'],
+                        isOwn: false, planName: '第一季度销售部培训', level: '三级', selected: false 
+                    },
+                    { 
+                        id: 203, name: '前端性能优化工作坊', code: 'PROJ-004', type: '安排课程', status: '进行中', 
+                        period: '2024-02-15 ~ 2024-02-25', dept: '技术部', issuedCount: 20, passedCount: 0, cost: 200000, 
+                        costDept: '技术部', creator: '钱七', createTime: '2024-02-01', tags: ['前端', '优化'],
+                        isOwn: false, planName: '2月前端架构演进', level: '四级', selected: false 
+                    },
+                ],
+                
+                // Select All logic
+                get selectAll() {
+                    return this.displayProjects.length > 0 && this.displayProjects.every(p => p.selected);
+                },
+                set selectAll(value) {
+                    this.displayProjects.forEach(p => p.selected = value);
+                },
+
+                // List Data: Controlled by Tabs
+                get tabProjects() {
+                    if (this.activeTab === 'all') {
+                        return this.allProjects;
+                    } else {
+                        // 'current' tab only shows own projects
+                        return this.allProjects.filter(p => p.isOwn);
+                    }
+                },
+                get displayProjects() {
+                    return this.tabProjects;
+                }
+            }
+        }
+
+        (function () {
+            const init = () => {
+                const drawer = document.getElementById('batchCreateSubPlanDrawer');
+                if (!drawer) return;
+
+                const openButtons = document.querySelectorAll('[data-open-batch-create-subplan]');
+                const closeTargets = drawer.querySelectorAll('[data-close-batch-create-subplan]');
+                const addButton = drawer.querySelector('[data-add-batch-create-subplan]');
+                const tbody = drawer.querySelector('#batchCreateSubPlanTbody');
+                if (!tbody) return;
+
+                const getRootData = () => {
+                    const root = document.querySelector('body[x-data]');
+                    if (!root) return null;
+                    if (!window.Alpine || typeof window.Alpine.$data !== 'function') return null;
+                    try {
+                        return window.Alpine.$data(root);
+                    } catch {
+                        return null;
+                    }
+                };
+
+                const trySetOpen = (nextOpen) => {
+                    const data = getRootData();
+                    if (data && Object.prototype.hasOwnProperty.call(data, 'batchCreateSubPlanDrawerOpen')) {
+                        data.batchCreateSubPlanDrawerOpen = nextOpen;
+                        return true;
+                    }
+                    return false;
+                };
+
+                const tryCallReset = () => {
+                    const data = getRootData();
+                    if (data && typeof data.resetSubPlans === 'function') {
+                        data.resetSubPlans();
+                        return true;
+                    }
+                    return false;
+                };
+
+                const open = () => {
+                    if (tryCallReset()) {
+                        trySetOpen(true);
+                    } else {
+                        fallbackResetRows();
+                    }
+                    drawer.removeAttribute('x-cloak');
+                    drawer.style.display = 'block';
+                    requestAnimationFrame(() => {
+                        drawer.classList.add('batch-create-drawer-open');
+                    });
+                };
+
+                const close = () => {
+                    trySetOpen(false);
+                    drawer.classList.remove('batch-create-drawer-open');
+                    window.setTimeout(() => {
+                        if (!drawer.classList.contains('batch-create-drawer-open')) {
+                            drawer.style.display = 'none';
+                        }
+                    }, 520);
+                };
+                window.__openBatchCreateSubPlanDrawer = open;
+                window.__closeBatchCreateSubPlanDrawer = close;
+
+                if (!window.__batchCreateDrawerEventBound) {
+                    window.addEventListener('open-batch-create', () => {
+                        open();
+                    });
+                    window.__batchCreateDrawerEventBound = true;
+                }
+
+                openButtons.forEach((btn) => {
+                    btn.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        open();
+                    });
+                });
+
+                closeTargets.forEach((el) => {
+                    el.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        close();
+                    });
+                });
+
+                const reindexFallbackRows = () => {
+                    const rows = Array.from(tbody.querySelectorAll('tr[data-fallback-row]'));
+                    rows.forEach((row, idx) => {
+                        const cell = row.querySelector('td');
+                        if (cell) cell.textContent = String(idx + 1);
+                    });
+                };
+
+                const createFallbackRow = () => {
+                    const now = new Date();
+                    const year = now.getFullYear();
+                    const month = String(now.getMonth() + 1).padStart(2, '0');
+                    const day = String(now.getDate()).padStart(2, '0');
+                    const randomFive = String(Math.floor(Math.random() * 100000)).padStart(5, '0');
+                    const code = `${year}${month}${day}${randomFive}`;
+                    const row = document.createElement('tr');
+                    row.className = 'hover:bg-gray-50';
+                    row.setAttribute('data-fallback-row', '');
+                    row.innerHTML = `
+                        <td class="p-3 text-center text-gray-500"></td>
+                        <td class="p-3">
+                            <input type="text" value="${code}" class="w-full border rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500 bg-gray-50" readonly>
+                        </td>
+                        <td class="p-3">
+                            <input type="text" placeholder="请输入..." class="w-full border rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500">
+                        </td>
+                        <td class="p-3">
+                            <select class="w-full border rounded px-2 py-1.5 text-sm bg-white focus:outline-none focus:border-blue-500 text-gray-500">
+                                <option value="" disabled selected>请选择计划类型</option>
+                                <option value="年度计划">年度计划</option>
+                                <option value="季度计划">季度计划</option>
+                                <option value="月度计划">月度计划</option>
+                            </select>
+                        </td>
+                        <td class="p-3">
+                            <div class="flex items-center border rounded px-2 py-1.5 text-sm focus-within:border-blue-500 bg-white">
+                                <input type="text" placeholder="开始时间" class="w-full focus:outline-none text-center text-gray-500">
+                                <span class="mx-1 text-gray-400">→</span>
+                                <input type="text" placeholder="结束时间" class="w-full focus:outline-none text-center text-gray-500">
+                                <i class="far fa-calendar-alt text-gray-400 ml-1"></i>
+                            </div>
+                        </td>
+                        <td class="p-3">
+                            <select class="w-full border rounded px-2 py-1.5 text-sm bg-white focus:outline-none focus:border-blue-500 text-gray-500">
+                                <option value="" selected>选择部门</option>
+                                <option value="产品部">产品部</option>
+                                <option value="研发部门">研发部门</option>
+                                <option value="市场部">市场部</option>
+                                <option value="运营部">运营部</option>
+                                <option value="测试部">测试部</option>
+                            </select>
+                        </td>
+                        <td class="p-3">
+                            <select multiple class="w-full border rounded px-2 py-1.5 text-sm bg-white focus:outline-none focus:border-blue-500 h-16">
+                                <option value="产品部">产品部</option>
+                                <option value="研发部门">研发部门</option>
+                                <option value="市场部">市场部</option>
+                                <option value="运营部">运营部</option>
+                                <option value="测试部">测试部</option>
+                            </select>
+                            <p class="mt-1 text-xs text-gray-400">协助部门可多选，不参与费用统计</p>
+                        </td>
+                        <td class="p-3">
+                            <input type="number" placeholder="请输入..." class="w-full border rounded px-2 py-1.5 text-sm focus:outline-none focus:border-blue-500">
+                        </td>
+                        <td class="p-3 text-center">
+                            <button type="button" data-delete-batch-create-subplan-fallback class="text-blue-600 hover:text-blue-800">删除</button>
+                        </td>
+                    `;
+                    return row;
+                };
+
+                const addFallbackRow = () => {
+                    const row = createFallbackRow();
+                    tbody.appendChild(row);
+                    reindexFallbackRows();
+                };
+
+                const fallbackResetRows = () => {
+                    tbody.querySelectorAll('tr[data-fallback-row]').forEach((row) => row.remove());
+                    addFallbackRow();
+                };
+
+                const removeFallbackRow = (row) => {
+                    const rows = tbody.querySelectorAll('tr[data-fallback-row]');
+                    if (rows.length <= 1) return;
+                    row.remove();
+                    reindexFallbackRows();
+                };
+
+                const tryCallAdd = () => {
+                    const data = getRootData();
+                    if (data && typeof data.addSubPlan === 'function') {
+                        data.addSubPlan();
+                        return true;
+                    }
+                    return false;
+                };
+
+                const tryCallRemove = (id) => {
+                    const data = getRootData();
+                    if (data && typeof data.removeSubPlan === 'function') {
+                        data.removeSubPlan(id);
+                        return true;
+                    }
+                    return false;
+                };
+
+                if (addButton) {
+                    addButton.addEventListener('click', (e) => {
+                        if (getRootData()) return;
+                        e.preventDefault();
+                        addFallbackRow();
+                    });
+                }
+
+                drawer.addEventListener('click', (e) => {
+                    const target = e.target instanceof Element ? e.target : null;
+                    if (!target) return;
+
+                    const del = target.closest('[data-delete-batch-create-subplan]');
+                    if (del) {
+                        if (getRootData()) return;
+                    }
+
+                    const delFallback = target.closest('[data-delete-batch-create-subplan-fallback]');
+                    if (delFallback) {
+                        e.preventDefault();
+                        const row = delFallback.closest('tr[data-fallback-row]');
+                        if (row) removeFallbackRow(row);
+                    }
+                });
+
+                reindexFallbackRows();
+
+                const hideFallbackWhenAlpineReady = () => {
+                    const root = document.querySelector('body[x-data]');
+                    if (root && root.__x) {
+                        tbody.querySelectorAll('tr[data-fallback-row]').forEach((row) => {
+                            row.style.display = 'none';
+                        });
+                        return;
+                    }
+                    window.setTimeout(hideFallbackWhenAlpineReady, 120);
+                };
+
+                hideFallbackWhenAlpineReady();
+            };
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', init);
+            } else {
+                init();
+            }
+        })();
+    </script>
+</body>
+</html>

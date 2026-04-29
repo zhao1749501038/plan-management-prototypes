@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <title>计划报表 v2.1 - 父子计划</title>
+    <link href="https://cdn.staticfile.org/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
+    <script defer src="https://cdn.staticfile.org/alpinejs/3.13.5/cdn.min.js" onerror="(function(){var s=document.createElement('script');s.defer=true;s.src='https://unpkg.com/alpinejs@3.13.5/dist/cdn.min.js';s.onerror=function(){var s2=document.createElement('script');s2.defer=true;s2.src='https://cdn.jsdelivr.net/npm/alpinejs@3.13.5/dist/cdn.min.js';document.head.appendChild(s2);};document.head.appendChild(s);}())"></script>
+    <link href="https://cdn.staticfile.org/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        [x-cloak] { display: none !important; }
+        .level-indent { padding-left: 1.25rem; position: relative; }
+        .level-indent::before { content: '└ '; position: absolute; left: 0.15rem; color: #d1d5db; font-size: 11px; }
+
+        /* 自定义悬浮 tooltip */
+        .tip { position: relative; display: inline-flex; align-items: center; cursor: default; }
+        .tip::after {
+            content: attr(data-tip);
+            visibility: hidden;
+            opacity: 0;
+            width: max-content;
+            max-width: 240px;
+            background: #1f2937;
+            color: #f9fafb;
+            text-align: left;
+            border-radius: 6px;
+            padding: 7px 11px;
+            font-size: 11px;
+            font-weight: 400;
+            line-height: 1.7;
+            position: absolute;
+            z-index: 500;
+            top: 160%;
+            left: 50%;
+            transform: translateX(-50%);
+            transition: opacity 0.15s ease;
+            white-space: normal;
+            pointer-events: none;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+        .tip::before {
+            content: '';
+            visibility: hidden;
+            opacity: 0;
+            position: absolute;
+            top: calc(160% - 5px);
+            left: 50%;
+            transform: translateX(-50%);
+            border: 5px solid transparent;
+            border-bottom-color: #1f2937;
+            z-index: 500;
+            transition: opacity 0.15s ease;
+            pointer-events: none;
+        }
+        .tip:hover::after, .tip:hover::before { visibility: visible; opacity: 1; }
+        .tip i { pointer-events: none; }
+    </style>
+</head>
+<body class="bg-gray-50 text-sm text-gray-700 font-sans flex flex-col h-screen" x-data="reportData()">
+
+    <!-- ===== 顶部导航 ===== -->
+    <div class="bg-white shadow-sm z-10 flex-shrink-0">
+        <!-- 一级导航 -->
+        <div class="h-12 flex items-center px-6 justify-between border-b">
+            <nav class="flex space-x-6 text-gray-500 font-medium">
+                <a href="./计划监控.html" class="hover:text-blue-600 h-12 flex items-center px-1">计划管理</a>
+                <a href="./计划报表.html" class="text-blue-600 border-b-2 border-blue-600 h-12 flex items-center px-1">计划报表</a>
+                <a href="#" class="hover:text-blue-600 h-12 flex items-center px-1">系统设置</a>
+            </nav>
+            <div class="flex items-center space-x-1.5 text-gray-500 cursor-pointer hover:text-gray-700">
+                <i class="fas fa-user-circle"></i>
+                <span>系统管理员</span>
+                <i class="fas fa-chevron-down text-xs ml-0.5"></i>
+            </div>
+        </div>
+
+        <!-- 二级 Tab 导航 -->
+        <div class="flex items-center px-6 bg-white">
+            <button @click="activeTab = 'statistics'"
+                    class="h-10 px-4 text-sm border-b-2 transition-colors mr-1"
+                    :class="activeTab === 'statistics' ? 'text-blue-600 border-blue-600 font-medium' : 'text-gray-500 border-transparent hover:text-gray-700'">
+                计划统计表
+            </button>
+            <button @click="activeTab = 'detail'"
+                    class="h-10 px-4 text-sm border-b-2 transition-colors mr-1"
+                    :class="activeTab === 'detail' ? 'text-blue-600 border-blue-600 font-medium' : 'text-gray-500 border-transparent hover:text-gray-700'">
+                计划明细表
+            </button>
+            <button @click="activeTab = 'dept'"
+                    class="h-10 px-4 text-sm border-b-2 transition-colors mr-1"
+                    :class="activeTab === 'dept' ? 'text-blue-600 border-blue-600 font-medium' : 'text-gray-500 border-transparent hover:text-gray-700'">
+                部门统计表
+            </button>
+            <button @click="activeTab = 'cost'"
+                    class="h-10 px-4 text-sm border-b-2 transition-colors"
+                    :class="activeTab === 'cost' ? 'text-blue-600 border-blue-600 font-medium' : 'text-gray-500 border-transparent hover:text-gray-700'">
+                费用明细表
+            </button>
+        </div>
+    </div>
+
+    <!-- ===== 主内容区 ===== -->
+    <div class="flex-1 flex flex-col overflow-hidden">
+
+        <!-- ==================== Tab 1: 计划统计表 ==================== -->
+        <div x-show="activeTab === 'statistics'" class="flex-1 flex flex-col overflow-hidden">
+            <div class="flex-1 overflow-y-auto p-6 space-y-4">
+
+                <!-- 筛选卡片 -->
+                <div class="bg-white p-4 rounded shadow-sm">
+                    <div class="flex items-center flex-wrap gap-x-4 gap-y-3">
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">计划名称:</span>
+                            <input x-model.trim="statsDraftFilters.name" type="text" placeholder="请输入" class="border rounded px-2 py-1.5 w-32 focus:outline-none focus:border-blue-400 text-sm">
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">计划期限:</span>
+                            <div class="flex items-center border rounded px-2 py-1.5 bg-white focus-within:border-blue-400 space-x-1">
+                                <input type="text" placeholder="开始时间" class="focus:outline-none text-gray-400 text-sm w-20 text-center">
+                                <span class="text-gray-300">—</span>
+                                <input type="text" placeholder="结束时间" class="focus:outline-none text-gray-400 text-sm w-20 text-center">
+                                <i class="far fa-calendar-alt text-gray-400 text-xs ml-1"></i>
+                            </div>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">计划分类:</span>
+                            <select x-model="statsDraftFilters.category" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-32">
+                                <option value="">全部</option>
+                                <option>年度培训计划</option>
+                                <option>新员工培训</option>
+                                <option>专项培训</option>
+                                <option>能力提升</option>
+                                <option>合规培训</option>
+                                <option>业务培训</option>
+                                <option>安全培训</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">实施部门:</span>
+                            <select x-model="statsDraftFilters.dept" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-36">
+                                <option value="">全部</option>
+                                <option>TDL</option>
+                                <option>TDL.产品部</option>
+                                <option>TDL.综合部</option>
+                                <option>TDL.财务人事</option>
+                                <option>TDL.营销部</option>
+                                <option>TDL.KA大客户</option>
+                                <option>TDL.推广栏批量</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">计划层级:</span>
+                            <select x-model="statsDraftFilters.level" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-28">
+                                <option value="all">全部</option>
+                                <option value="L1">L1 顶层</option>
+                                <option value="L2">L2 子计划</option>
+                                <option value="L3+">L3+</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-2 ml-auto">
+                            <button @click="applyStatsFilters()" class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm hover:bg-blue-700">查询</button>
+                            <button @click="resetStatsFilters()" class="border px-4 py-1.5 rounded text-sm text-gray-600 hover:bg-gray-50">重置</button>
+                            <button class="border px-2 py-1.5 rounded text-sm text-gray-500 hover:bg-gray-50" title="展开更多筛选" @click="filterExpanded = !filterExpanded">
+                                <i class="fas text-xs" :class="filterExpanded ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div x-show="filterExpanded" x-cloak class="mt-3 pt-3 border-t flex items-center flex-wrap gap-x-4 gap-y-3">
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">计划状态:</span>
+                            <select x-model="statsDraftFilters.status" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-28">
+                                <option value="">全部</option>
+                                <option>草稿</option>
+                                <option>已下发</option>
+                                <option>已取消</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">计划类型:</span>
+                            <select x-model="statsDraftFilters.type" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-28">
+                                <option value="all">全部</option>
+                                <option>年度计划</option>
+                                <option>季度计划</option>
+                                <option>月度计划</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">负责人:</span>
+                            <input x-model.trim="statsDraftFilters.manager" type="text" placeholder="请输入" class="border rounded px-2 py-1.5 w-32 focus:outline-none focus:border-blue-400 text-sm">
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">父计划:</span>
+                            <input x-model.trim="statsDraftFilters.parentPlan" type="text" placeholder="输入父计划名称" class="border rounded px-2 py-1.5 w-36 focus:outline-none focus:border-blue-400 text-sm">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 工具栏 -->
+                <div class="flex items-center space-x-3">
+                    <button class="border rounded p-1.5 text-gray-500 hover:bg-gray-100 hover:text-blue-600 focus:outline-none" title="自定义列">
+                        <i class="fas fa-sliders-h text-sm"></i>
+                    </button>
+                    <button class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm hover:bg-blue-700 flex items-center space-x-1.5">
+                        <i class="fas fa-download text-xs"></i>
+                        <span>导出</span>
+                    </button>
+                </div>
+
+                <!-- 表格 -->
+                <div class="bg-white rounded shadow-sm overflow-x-auto border border-gray-200">
+                    <table class="w-full text-left text-sm" style="min-width: 3400px;">
+                        <thead class="bg-gray-50 border-b text-gray-500 text-xs whitespace-nowrap">
+                            <tr>
+                                <th class="p-3 font-medium" style="min-width:140px;">计划编号</th>
+                                <th class="p-3 font-medium" style="min-width:200px;">计划名称</th>
+                                <th class="p-3 font-medium text-center">计划层级</th>
+                                <th class="p-3 font-medium" style="min-width:180px;">父计划</th>
+                                <th class="p-3 font-medium">计划类型</th>
+                                <th class="p-3 font-medium">计划状态</th>
+                                <th class="p-3 font-medium">计划分类</th>
+                                <th class="p-3 font-medium" style="min-width:280px;">计划期限</th>
+                                <th class="p-3 font-medium" style="min-width:140px;">实施部门</th>
+                                <th class="p-3 font-medium">负责人</th>
+                                <th class="p-3 font-medium text-right" style="min-width:100px;">
+                                    计划统筹预算
+                                        <span class="tip ml-0.5" data-tip="本计划自身的统筹预算总额（预算池）&#10;未设置预算时显示 -"><i class="fas fa-question-circle text-gray-400"></i></span>
+                                </th>
+                                <th class="p-3 font-medium text-right" style="min-width:110px;">
+                                    本级计划占用预算
+                                    <span class="tip ml-0.5" data-tip="直接关联项目所占用的预算额度&#10;项目创建时即计入占用&#10;未设置预算时显示 -"><i class="fas fa-question-circle text-gray-400"></i></span>
+                                </th>
+                                <th class="p-3 font-medium text-right" style="min-width:110px;">
+                                    已分配子计划预算
+                                        <span class="tip ml-0.5" data-tip="自动汇总直接子计划的计划统筹预算之和&#10;不依赖人工维护"><i class="fas fa-question-circle text-gray-400"></i></span>
+                                </th>
+                                <th class="p-3 font-medium text-right" style="min-width:100px;">
+                                    剩余可分配预算
+                                        <span class="tip ml-0.5" data-tip="公式：计划统筹预算 − 本级计划占用预算 − 已分配子计划预算&#10;项目创建时即计入占用&#10;红色表示超预算，绿色表示有余量"><i class="fas fa-question-circle text-gray-400"></i></span>
+                                </th>
+                                <th class="p-3 font-medium text-right" style="min-width:100px;">
+                                    本级项目支出
+                                    <span class="tip ml-0.5" data-tip="仅统计本计划直接关联项目产生的实际费用&#10;不含子计划的支出"><i class="fas fa-question-circle text-gray-400"></i></span>
+                                </th>
+                                <th class="p-3 font-medium text-right" style="min-width:120px;">
+                                    含子计划支出合计
+                                    <span class="tip ml-0.5" data-tip="本计划 + 所有层级子计划的实际支出加总&#10;用于衡量整个计划树的真实消耗"><i class="fas fa-question-circle text-gray-400"></i></span>
+                                </th>
+                                <th class="p-3 font-medium text-center" style="min-width:90px;">
+                                    预算执行率
+                                        <span class="tip ml-0.5" data-tip="公式：含子计划支出合计 ÷ 计划统筹预算 × 100%&#10;计划统筹预算无值或为 0 时显示 -&#10;≥90% 绿色 | 50-89% 蓝色 | 1-49% 橙色 | 0% 灰色"><i class="fas fa-question-circle text-gray-400"></i></span>
+                                </th>
+                                <th class="p-3 font-medium">费用结算部门</th>
+                                <th class="p-3 font-medium text-center">关联项目数</th>
+                                <th class="p-3 font-medium text-center">草稿</th>
+                                <th class="p-3 font-medium text-center">未实施</th>
+                                <th class="p-3 font-medium text-center">进行中</th>
+                                <th class="p-3 font-medium text-center">已完成</th>
+                                <th class="p-3 font-medium text-center">完成率</th>
+                                <th class="p-3 font-medium text-center">参与人员</th>
+                                <th class="p-3 font-medium">标签</th>
+                                <th class="p-3 font-medium">创建人</th>
+                                <th class="p-3 font-medium" style="min-width:140px;">创建时间</th>
+                            </tr>
+                        </thead>
+                        <tbody class="text-sm text-gray-700 divide-y divide-gray-100 whitespace-nowrap">
+                            <template x-for="row in filteredTableData" :key="row.code">
+                                <tr class="hover:bg-blue-50 transition-colors">
+                                    <td class="p-3 text-gray-500 font-mono text-xs" x-text="row.code"></td>
+                                    <td class="p-3" style="max-width:220px;">
+                                        <span class="block truncate"
+                                              :class="row.level > 1 ? 'level-indent' : ''"
+                                              x-text="row.name" :title="row.name"></span>
+                                    </td>
+                                    <td class="p-3 text-center">
+                                        <span x-show="row.level === 1"
+                                              class="px-1.5 py-0.5 rounded text-xs bg-indigo-50 text-indigo-600 border border-indigo-200">L1 顶层</span>
+                                        <span x-show="row.level === 2"
+                                              class="px-1.5 py-0.5 rounded text-xs bg-purple-50 text-purple-600 border border-purple-200">L2 子计划</span>
+                                        <span x-show="row.level >= 3"
+                                              class="px-1.5 py-0.5 rounded text-xs bg-pink-50 text-pink-600 border border-pink-200" x-text="'L'+row.level+' 子计划'"></span>
+                                    </td>
+                                    <td class="p-3 text-gray-500 text-xs" style="max-width:200px;">
+                                        <span class="block truncate" x-text="row.parentPlan || '–'" :title="row.parentPlan"></span>
+                                    </td>
+                                    <td class="p-3">
+                                        <span class="px-2 py-0.5 rounded text-xs bg-gray-100 text-gray-600" x-text="row.type"></span>
+                                    </td>
+                                    <td class="p-3">
+                                        <span x-show="row.status === '已下发'" class="text-green-600 bg-green-50 px-2 py-0.5 rounded text-xs border border-green-200">已下发</span>
+                                        <span x-show="row.status === '草稿'" class="text-gray-500 bg-gray-100 px-2 py-0.5 rounded text-xs border border-gray-200">草稿</span>
+                                        <span x-show="row.status === '已取消'" class="text-red-500 bg-red-50 px-2 py-0.5 rounded text-xs border border-red-200">已取消</span>
+                                    </td>
+                                    <td class="p-3 text-gray-500" x-text="row.category"></td>
+                                    <td class="p-3 text-xs text-gray-500" x-text="row.period"></td>
+                                    <td class="p-3 text-gray-600" style="max-width:160px;">
+                                        <span class="block truncate" x-text="row.dept" :title="row.dept"></span>
+                                    </td>
+                                    <td class="p-3 text-gray-600" x-text="row.manager"></td>
+                                    <!-- 计划统筹预算 -->
+                                    <td class="p-3 text-right font-mono" x-text="formatCurrency(row.localBudget)"></td>
+                                    <!-- 本级计划占用预算 -->
+                                    <td class="p-3 text-right font-mono text-amber-600" x-text="formatCurrency(row.projectBudget)"></td>
+                                    <!-- 已分配子计划预算 -->
+                                    <td class="p-3 text-right font-mono"
+                                        :class="row.childBudget > 0 ? 'text-orange-600' : 'text-gray-400'"
+                                        x-text="formatCurrency(row.childBudget)"></td>
+                                    <!-- 剩余可分配预算 -->
+                                    <td class="p-3 text-right font-mono"
+                                        :class="unallocatedClass(row.unallocated)"
+                                        x-text="formatCurrency(row.unallocated)"></td>
+                                    <!-- 本级项目支出 -->
+                                    <td class="p-3 text-right font-mono text-blue-600" x-text="formatCurrency(row.localExpense)"></td>
+                                    <!-- 含子计划支出合计 -->
+                                    <td class="p-3 text-right font-mono text-blue-700 font-medium" x-text="formatCurrency(row.totalExpense)"></td>
+                                    <!-- 预算执行率 -->
+                                    <td class="p-3 text-center">
+                                        <span x-text="formatExecRate(row.execRate)"
+                                              :class="execRateClass(row.execRate)"></span>
+                                    </td>
+                                    <td class="p-3 text-gray-600" x-text="row.feeSettleDept"></td>
+                                    <td class="p-3 text-center" x-text="row.projectCount"></td>
+                                    <td class="p-3 text-center text-gray-400" x-text="row.draftCount"></td>
+                                    <td class="p-3 text-center text-gray-500" x-text="row.notStartedCount"></td>
+                                    <td class="p-3 text-center text-blue-600" x-text="row.inProgressCount"></td>
+                                    <td class="p-3 text-center text-green-600" x-text="row.completedCount"></td>
+                                    <td class="p-3 text-center">
+                                        <span x-text="row.completionRate + '%'"
+                                              :class="row.completionRate >= 80 ? 'text-green-600' : row.completionRate >= 50 ? 'text-orange-500' : 'text-red-500'"></span>
+                                    </td>
+                                    <td class="p-3 text-center" x-text="row.participants"></td>
+                                    <td class="p-3">
+                                        <div class="flex space-x-1 flex-wrap gap-y-1">
+                                            <template x-for="tag in row.tags" :key="tag">
+                                                <span class="px-1.5 py-0.5 rounded text-xs bg-blue-50 text-blue-600 border border-blue-100" x-text="tag"></span>
+                                            </template>
+                                            <span x-show="!row.tags || row.tags.length === 0" class="text-gray-300">–</span>
+                                        </div>
+                                    </td>
+                                    <td class="p-3 text-gray-600" x-text="row.creator"></td>
+                                    <td class="p-3 text-xs text-gray-500" x-text="row.createTime"></td>
+                                </tr>
+                            </template>
+                            <tr x-show="filteredTableData.length === 0">
+                                <td colspan="28" class="px-6 py-12 text-center text-sm text-gray-400">暂无符合条件的数据，试试调整筛选条件</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 分页 -->
+            <div class="bg-white border-t px-6 py-3 flex items-center justify-end space-x-4 text-sm text-gray-500 flex-shrink-0 shadow-sm">
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50 text-gray-400">&lt;</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded bg-blue-600 text-white">1</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50">2</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50">3</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50">4</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50">5</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50 text-gray-400">&gt;</button>
+                <div class="flex items-center space-x-1 border rounded px-2 py-1 bg-white">
+                    <span>10条/页</span>
+                    <i class="fas fa-chevron-down text-xs text-gray-400"></i>
+                </div>
+                <div class="flex items-center space-x-1">
+                    <span>跳至</span>
+                    <input type="text" class="border rounded w-10 text-center py-1 focus:outline-none focus:border-blue-400">
+                    <span>页</span>
+                </div>
+                <span>共 <strong class="text-gray-700" x-text="filteredTableData.length"></strong> 条</span>
+            </div>
+        </div>
+
+        <!-- ==================== Tab 2: 计划明细表 ==================== -->
+        <div x-show="activeTab === 'detail'" x-cloak class="flex-1 flex flex-col overflow-hidden">
+            <div class="flex-1 overflow-y-auto p-6 space-y-4">
+
+                <!-- 筛选卡片 -->
+                <div class="bg-white p-4 rounded shadow-sm">
+                    <div class="flex items-center flex-wrap gap-x-4 gap-y-3">
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">计划名称:</span>
+                            <input x-model.trim="detailDraftFilters.planName" type="text" placeholder="请输入" class="border rounded px-2 py-1.5 w-28 focus:outline-none focus:border-blue-400 text-sm">
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">计划期限:</span>
+                            <div class="flex items-center border rounded px-2 py-1.5 bg-white focus-within:border-blue-400 space-x-1">
+                                <input type="text" placeholder="开始时间" class="focus:outline-none text-gray-400 text-sm w-20 text-center">
+                                <span class="text-gray-300">—</span>
+                                <input type="text" placeholder="结束时间" class="focus:outline-none text-gray-400 text-sm w-20 text-center">
+                                <i class="far fa-calendar-alt text-gray-400 text-xs ml-1"></i>
+                            </div>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">计划分类:</span>
+                            <select x-model="detailDraftFilters.planCategory" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-28">
+                                <option value="">全部</option>
+                                <option>年度培训计划</option>
+                                <option>新员工培训</option>
+                                <option>专项培训</option>
+                                <option>合规培训</option>
+                                <option>技能提升</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">所属顶层计划:</span>
+                            <input x-model.trim="detailDraftFilters.rootPlan" type="text" placeholder="请输入顶层计划名称" class="border rounded px-2 py-1.5 w-36 focus:outline-none focus:border-blue-400 text-sm">
+                        </div>
+                        <div class="flex items-center space-x-2 ml-auto">
+                            <button @click="applyDetailFilters()" class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm hover:bg-blue-700">查询</button>
+                            <button @click="resetDetailFilters()" class="border px-4 py-1.5 rounded text-sm text-gray-600 hover:bg-gray-50">重置</button>
+                            <button class="border px-2 py-1.5 rounded text-sm text-gray-500 hover:bg-gray-50" title="展开更多筛选" @click="detailFilterExpanded = !detailFilterExpanded">
+                                <i class="fas text-xs" :class="detailFilterExpanded ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div x-show="detailFilterExpanded" x-cloak class="mt-3 pt-3 border-t flex items-center flex-wrap gap-x-4 gap-y-3">
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">计划实施部门:</span>
+                            <select x-model="detailDraftFilters.planDept" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-28">
+                                <option value="">全部</option>
+                                <option>TDL</option>
+                                <option>TDL.产品部</option>
+                                <option>TDL.综合部</option>
+                                <option>TDL.财务人事</option>
+                                <option>TDL.KA大客户</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">费用结算部门:</span>
+                            <select x-model="detailDraftFilters.feeSettleDept" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-28">
+                                <option value="">全部</option>
+                                <option>TDL</option>
+                                <option>TDL.产品部</option>
+                                <option>TDL.综合部</option>
+                                <option>TDL.财务人事</option>
+                                <option>TDL.KA大客户</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">计划状态:</span>
+                            <select x-model="detailDraftFilters.planStatus" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-28">
+                                <option value="">全部</option>
+                                <option>草稿</option>
+                                <option>已下发</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">计划类型:</span>
+                            <select x-model="detailDraftFilters.planType" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-28">
+                                <option value="">全部</option>
+                                <option>年度计划</option>
+                                <option>季度计划</option>
+                                <option>月度计划</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">项目类型:</span>
+                            <select x-model="detailDraftFilters.projectType" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-28">
+                                <option value="">全部</option>
+                                <option>安排课程</option>
+                                <option>考试</option>
+                                <option>评估</option>
+                                <option>调查</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 工具栏 -->
+                <div class="flex items-center space-x-3">
+                    <button class="border rounded p-1.5 text-gray-500 hover:bg-gray-100 hover:text-blue-600 focus:outline-none" title="自定义列">
+                        <i class="fas fa-sliders-h text-sm"></i>
+                    </button>
+                    <button class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm hover:bg-blue-700 flex items-center space-x-1.5">
+                        <i class="fas fa-download text-xs"></i>
+                        <span>导出</span>
+                    </button>
+                </div>
+
+                <!-- 表格 -->
+                <div class="bg-white rounded shadow-sm overflow-x-auto border border-gray-200">
+                    <table class="w-full text-left text-sm" style="min-width: 2200px;">
+                        <thead class="bg-gray-50 border-b text-gray-500 text-xs whitespace-nowrap">
+                            <tr>
+                                <th class="p-3 font-medium">计划编号</th>
+                                <th class="p-3 font-medium">计划名称</th>
+                                <th class="p-3 font-medium text-center">计划层级</th>
+                                <th class="p-3 font-medium" style="min-width:180px;">
+                                    所属顶层计划
+                                    <span class="tip ml-0.5" data-tip="该计划归属的 L1 根节点计划&#10;本计划本身是 L1 时显示自身计划名称"><i class="fas fa-question-circle text-gray-400"></i></span>
+                                </th>
+                                <th class="p-3 font-medium">计划类型</th>
+                                <th class="p-3 font-medium">计划状态</th>
+                                <th class="p-3 font-medium">计划分类</th>
+                                <th class="p-3 font-medium" style="min-width:220px;">计划期限</th>
+                                <th class="p-3 font-medium">计划实施部门</th>
+                                <th class="p-3 font-medium">计划负责人</th>
+                                <th class="p-3 font-medium">计划下发项目名称</th>
+                                <th class="p-3 font-medium">项目编号</th>
+                                <th class="p-3 font-medium">项目类型</th>
+                                <th class="p-3 font-medium">项目状态</th>
+                                <th class="p-3 font-medium" style="min-width:220px;">项目期限</th>
+                                <th class="p-3 font-medium">项目实施部门</th>
+                                <th class="p-3 font-medium">下发人员数量</th>
+                                <th class="p-3 font-medium">完成人员数量</th>
+                                <th class="p-3 font-medium">项目实际支出</th>
+                                <th class="p-3 font-medium">项目费用结算部门</th>
+                                <th class="p-3 font-medium">项目创建人</th>
+                                <th class="p-3 font-medium">创建时间</th>
+                                <th class="p-3 font-medium">项目标签</th>
+                            </tr>
+                        </thead>
+                        <tbody class="text-sm text-gray-700 divide-y divide-gray-100 whitespace-nowrap">
+                            <template x-for="row in filteredDetailData" :key="row.projectCode">
+                                <tr class="hover:bg-blue-50 transition-colors">
+                                    <td class="p-3 text-gray-500 font-mono text-xs" x-text="row.planCode"></td>
+                                    <td class="p-3 max-w-xs"><span class="block truncate" x-text="row.planName" :title="row.planName"></span></td>
+                                    <td class="p-3 text-center">
+                                        <span x-show="row.planLevel === 1"
+                                              class="px-1.5 py-0.5 rounded text-xs bg-indigo-50 text-indigo-600 border border-indigo-200">L1</span>
+                                        <span x-show="row.planLevel === 2"
+                                              class="px-1.5 py-0.5 rounded text-xs bg-purple-50 text-purple-600 border border-purple-200">L2</span>
+                                    </td>
+                                    <td class="p-3 text-gray-500 text-xs" style="max-width:200px;">
+                                        <span class="block truncate" x-text="detailRootPlan(row) || '–'" :title="detailRootPlan(row)"></span>
+                                    </td>
+                                    <td class="p-3"><span class="px-2 py-0.5 rounded text-xs bg-gray-100 text-gray-600" x-text="row.planType"></span></td>
+                                    <td class="p-3">
+                                        <span x-show="row.planStatus === '已下发'" class="text-green-600 bg-green-50 px-2 py-0.5 rounded text-xs border border-green-200">已下发</span>
+                                        <span x-show="row.planStatus === '草稿'" class="text-gray-500 bg-gray-100 px-2 py-0.5 rounded text-xs border border-gray-200">草稿</span>
+                                    </td>
+                                    <td class="p-3 text-gray-500" x-text="row.planCategory"></td>
+                                    <td class="p-3 text-xs text-gray-500" x-text="row.planPeriod"></td>
+                                    <td class="p-3 text-gray-600" x-text="row.planDept"></td>
+                                    <td class="p-3 text-gray-600" x-text="row.planManager"></td>
+                                    <td class="p-3 text-gray-700" x-text="row.projectName"></td>
+                                    <td class="p-3 text-gray-500 font-mono text-xs" x-text="row.projectCode"></td>
+                                    <td class="p-3"><span class="px-2 py-0.5 rounded text-xs bg-blue-50 text-blue-600" x-text="row.projectType"></span></td>
+                                    <td class="p-3">
+                                        <span x-show="row.projectStatus === '进行中'" class="text-blue-600 bg-blue-50 px-2 py-0.5 rounded text-xs border border-blue-200">进行中</span>
+                                        <span x-show="row.projectStatus === '已完成'" class="text-green-600 bg-green-50 px-2 py-0.5 rounded text-xs border border-green-200">已完成</span>
+                                        <span x-show="row.projectStatus === '未实施'" class="text-gray-500 bg-gray-100 px-2 py-0.5 rounded text-xs border border-gray-200">未实施</span>
+                                    </td>
+                                    <td class="p-3 text-xs text-gray-500" x-text="row.projectPeriod"></td>
+                                    <td class="p-3 text-gray-600" x-text="row.projectDept"></td>
+                                    <td class="p-3 text-center" x-text="row.assignedCount"></td>
+                                    <td class="p-3 text-center" x-text="row.completedCount"></td>
+                                    <td class="p-3 font-mono text-gray-700" x-text="row.projectFee ? '¥' + row.projectFee.toLocaleString() : '–'"></td>
+                                    <td class="p-3 text-gray-600" x-text="row.feeSettleDept"></td>
+                                    <td class="p-3 text-gray-600" x-text="row.projectCreator"></td>
+                                    <td class="p-3 text-xs text-gray-500" x-text="row.createTime"></td>
+                                    <td class="p-3">
+                                        <div class="flex space-x-1">
+                                            <template x-for="tag in row.tags" :key="tag">
+                                                <span class="px-1.5 py-0.5 rounded text-xs bg-blue-50 text-blue-600 border border-blue-100" x-text="tag"></span>
+                                            </template>
+                                            <span x-show="!row.tags || row.tags.length === 0" class="text-gray-300">–</span>
+                                        </div>
+                                    </td>
+                                </tr>
+                            </template>
+                            <tr x-show="filteredDetailData.length === 0">
+                                <td colspan="23" class="px-6 py-12 text-center text-sm text-gray-400">暂无符合条件的计划明细，试试调整筛选条件</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 分页 -->
+            <div class="bg-white border-t px-6 py-3 flex items-center justify-end space-x-4 text-sm text-gray-500 flex-shrink-0 shadow-sm">
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50 text-gray-400">&lt;</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded bg-blue-600 text-white">1</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50">2</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50">3</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50">4</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50">5</button>
+                <span class="text-gray-400">...</span>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50">467</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50 text-gray-400">&gt;</button>
+                <div class="flex items-center space-x-1 border rounded px-2 py-1 bg-white">
+                    <span>10条/页</span>
+                    <i class="fas fa-chevron-down text-xs text-gray-400"></i>
+                </div>
+                <div class="flex items-center space-x-1">
+                    <span>跳至</span>
+                    <input type="text" class="border rounded w-10 text-center py-1 focus:outline-none focus:border-blue-400">
+                    <span>页</span>
+                </div>
+                <span>共 <strong class="text-gray-700" x-text="filteredDetailData.length"></strong> 条</span>
+            </div>
+        </div>
+
+        <!-- ==================== Tab 3: 部门统计表 ==================== -->
+        <div x-show="activeTab === 'dept'" x-cloak class="flex-1 flex flex-col overflow-hidden">
+            <div class="flex-1 overflow-y-auto p-6 space-y-4">
+
+                <!-- 筛选卡片 -->
+                <div class="bg-white p-4 rounded shadow-sm">
+                    <div class="flex items-center flex-wrap gap-x-4 gap-y-3">
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">部门筛选:</span>
+                            <select x-model="deptDraftFilters.deptName" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-36">
+                                <option value="">全部部门</option>
+                                <option>TDL</option>
+                                <option>TDL.产品部</option>
+                                <option>TDL.综合部</option>
+                                <option>TDL.营销部</option>
+                                <option>TDL.KA大客户</option>
+                                <option>TDL.推广栏批量</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">部门负责人:</span>
+                            <select x-model="deptDraftFilters.manager" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-32">
+                                <option value="">全部负责人</option>
+                                <option>张华</option>
+                                <option>江志海</option>
+                                <option>赵博文</option>
+                                <option>高向东</option>
+                                <option>陈献红</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">支出最近更新时间:</span>
+                            <div class="flex items-center border rounded px-2 py-1.5 bg-white focus-within:border-blue-400 space-x-1">
+                                <input type="text" placeholder="开始时间" class="focus:outline-none text-gray-400 text-sm w-20 text-center">
+                                <span class="text-gray-300">—</span>
+                                <input type="text" placeholder="结束时间" class="focus:outline-none text-gray-400 text-sm w-20 text-center">
+                                <i class="far fa-calendar-alt text-gray-400 text-xs ml-1"></i>
+                            </div>
+                        </div>
+                        <div class="flex items-center space-x-2 ml-auto">
+                            <button @click="applyDeptFilters()" class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm hover:bg-blue-700">查询</button>
+                            <button @click="resetDeptFilters()" class="border px-4 py-1.5 rounded text-sm text-gray-600 hover:bg-gray-50">重置</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 工具栏 -->
+                <div class="flex items-center space-x-3">
+                    <button class="border rounded p-1.5 text-gray-500 hover:bg-gray-100 hover:text-blue-600 focus:outline-none" title="自定义列">
+                        <i class="fas fa-sliders-h text-sm"></i>
+                    </button>
+                    <button class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm hover:bg-blue-700 flex items-center space-x-1.5">
+                        <i class="fas fa-download text-xs"></i>
+                        <span>导出</span>
+                    </button>
+                </div>
+
+                <!-- 表格 -->
+                <div class="bg-white rounded shadow-sm overflow-x-auto border border-gray-200">
+                    <table class="w-full text-left text-sm whitespace-nowrap">
+                        <thead class="bg-gray-50 border-b text-gray-500 text-xs">
+                            <tr>
+                                <th class="p-3 font-medium">部门名称</th>
+                                <th class="p-3 font-medium">部门负责人</th>
+                                <th class="p-3 font-medium">
+                                    下发计划总数
+                                    <span class="tip ml-0.5" data-tip="以该部门为实施部门的计划数量&#10;含父计划和子计划，不去重"><i class="fas fa-question-circle text-gray-400"></i></span>
+                                </th>
+                                <th class="p-3 font-medium">
+                                    部门总人数
+                                    <span class="tip ml-0.5" data-tip="部门当前在册人员总数（实时同步通讯录）"><i class="fas fa-question-circle text-gray-400"></i></span>
+                                </th>
+                                <th class="p-3 font-medium">
+                                    下发计划统筹预算合计
+                                    <span class="tip ml-0.5" data-tip="仅统计实施部门 = 当前部门的各计划计划统筹预算之和&#10;用于观察该部门名下计划一共设置了多少统筹预算"><i class="fas fa-question-circle text-gray-400"></i></span>
+                                </th>
+                                <th class="p-3 font-medium">
+                                    下发计划占用预算合计
+                                    <span class="tip ml-0.5" data-tip="仅统计实施部门 = 当前部门的各计划本级计划占用预算之和&#10;该值才代表计划已实际投入项目的预算&#10;不含未分配余额，也不含父计划已划拨给子计划但尚未被当前计划直接占用的额度"><i class="fas fa-question-circle text-gray-400"></i></span>
+                                </th>
+                                <th class="p-3 font-medium">
+                                    费用总支出
+                                    <span class="tip ml-0.5" data-tip="统计所属计划实施部门 = 当前部门的所有项目实际支出合计&#10;即使项目实施部门不同，也仍按计划归口部门统计"><i class="fas fa-question-circle text-gray-400"></i></span>
+                                </th>
+                                <th class="p-3 font-medium text-center">
+                                    部门预算执行率
+                                    <span class="tip ml-0.5" data-tip="公式：部门预算执行率 = 费用总支出 ÷ 下发计划占用预算合计 × 100%&#10;分母取占用预算，因为它才代表计划已实际投入项目的预算&#10;下发计划占用预算合计无值或为 0 时显示 -&#10;≥90% 绿色 | 50-89% 蓝色 | 1-49% 橙色 | 0% 灰色"><i class="fas fa-question-circle text-gray-400"></i></span>
+                                </th>
+                                <th class="p-3 font-medium">
+                                    讲师总课酬
+                                    <span class="tip ml-0.5" data-tip="在费用总支出同口径下，费用分类 = 课时费的归口支出总和"><i class="fas fa-question-circle text-gray-400"></i></span>
+                                </th>
+                                <th class="p-3 font-medium">其他费用</th>
+                                <th class="p-3 font-medium">支出最近更新时间</th>
+                            </tr>
+                        </thead>
+                        <tbody class="text-sm text-gray-700 divide-y divide-gray-100">
+                            <template x-for="row in filteredDeptData" :key="row.deptName">
+                                <tr class="hover:bg-blue-50 transition-colors">
+                                    <td class="p-3 font-medium text-gray-700" x-text="row.deptName"></td>
+                                    <td class="p-3 text-gray-600" x-text="row.manager || '–'"></td>
+                                    <td class="p-3 text-center" x-text="row.planCount"></td>
+                                    <td class="p-3 text-center" x-text="row.headcount"></td>
+                                    <td class="p-3 font-mono" x-text="formatCurrency(row.plannedBudget)"></td>
+                                    <td class="p-3 font-mono" x-text="formatCurrency(row.budget)"></td>
+                                    <td class="p-3 font-mono" x-text="row.totalFee > 0 ? '¥' + row.totalFee.toLocaleString() : '¥0'"></td>
+                                    <td class="p-3 text-center">
+                                        <span x-text="formatExecRate(row.execRate)"
+                                              :class="execRateClass(row.execRate)"></span>
+                                    </td>
+                                    <td class="p-3 font-mono" x-text="row.lecturerFee > 0 ? '¥' + row.lecturerFee.toLocaleString() : '¥0'"></td>
+                                    <td class="p-3 font-mono" x-text="row.otherFee > 0 ? '¥' + row.otherFee.toLocaleString() : '¥0'"></td>
+                                    <td class="p-3 text-xs text-gray-500" x-text="row.lastUpdateTime || '–'"></td>
+                                </tr>
+                            </template>
+                            <tr x-show="filteredDeptData.length === 0">
+                                <td colspan="11" class="px-6 py-12 text-center text-sm text-gray-400">暂无符合条件的部门统计结果</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 分页 -->
+            <div class="bg-white border-t px-6 py-3 flex items-center justify-end space-x-4 text-sm text-gray-500 flex-shrink-0 shadow-sm">
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50 text-gray-400">&lt;</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded bg-blue-600 text-white">1</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50">2</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50">3</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50 text-gray-400">&gt;</button>
+                <div class="flex items-center space-x-1 border rounded px-2 py-1 bg-white">
+                    <span>10条/页</span>
+                    <i class="fas fa-chevron-down text-xs text-gray-400"></i>
+                </div>
+                <div class="flex items-center space-x-1">
+                    <span>跳至</span>
+                    <input type="text" class="border rounded w-10 text-center py-1 focus:outline-none focus:border-blue-400">
+                    <span>页</span>
+                </div>
+                <span>共 <strong class="text-gray-700" x-text="filteredDeptData.length"></strong> 条</span>
+            </div>
+        </div>
+
+        <!-- ==================== Tab 4: 费用明细表 ==================== -->
+        <div x-show="activeTab === 'cost'" x-cloak class="flex-1 flex flex-col overflow-hidden">
+            <div class="flex-1 overflow-y-auto p-6 space-y-4">
+
+                <!-- 筛选卡片 -->
+                <div class="bg-white p-4 rounded shadow-sm">
+                    <div class="flex items-center flex-wrap gap-x-4 gap-y-3">
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">费用结算时间:</span>
+                            <div class="flex items-center border rounded px-2 py-1.5 bg-white focus-within:border-blue-400 space-x-1">
+                                <input type="text" placeholder="开始时间" class="focus:outline-none text-gray-400 text-sm w-20 text-center">
+                                <span class="text-gray-300">—</span>
+                                <input type="text" placeholder="结束时间" class="focus:outline-none text-gray-400 text-sm w-20 text-center">
+                                <i class="far fa-calendar-alt text-gray-400 text-xs ml-1"></i>
+                            </div>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">项目来源:</span>
+                            <select x-model="costDraftFilters.projectSource" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-28">
+                                <option value="all">全部</option>
+                                <option>面授管理</option>
+                                <option>时光易培</option>
+                                <option>安排课程</option>
+                                <option>考试</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">项目名称:</span>
+                            <input x-model.trim="costDraftFilters.projectName" type="text" placeholder="请输入" class="border rounded px-2 py-1.5 w-28 focus:outline-none focus:border-blue-400 text-sm">
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">所属计划:</span>
+                            <input x-model.trim="costDraftFilters.planName" type="text" placeholder="请输入计划名称" class="border rounded px-2 py-1.5 w-32 focus:outline-none focus:border-blue-400 text-sm">
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">所属顶层计划:</span>
+                            <input x-model.trim="costDraftFilters.rootPlan" type="text" placeholder="请输入顶层计划名称" class="border rounded px-2 py-1.5 w-36 focus:outline-none focus:border-blue-400 text-sm">
+                        </div>
+                        <div class="flex items-center space-x-2 ml-auto">
+                            <button @click="applyCostFilters()" class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm hover:bg-blue-700">查询</button>
+                            <button @click="resetCostFilters()" class="border px-4 py-1.5 rounded text-sm text-gray-600 hover:bg-gray-50">重置</button>
+                            <button class="border px-2 py-1.5 rounded text-sm text-gray-500 hover:bg-gray-50" title="展开更多筛选" @click="costFilterExpanded = !costFilterExpanded">
+                                <i class="fas text-xs" :class="costFilterExpanded ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div x-show="costFilterExpanded" x-cloak class="mt-3 pt-3 border-t flex items-center flex-wrap gap-x-4 gap-y-3">
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">费用结算部门:</span>
+                            <select x-model="costDraftFilters.feeSettleDept" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-28">
+                                <option value="">全部</option>
+                                <option>TDL</option>
+                                <option>TDL.产品部</option>
+                                <option>TDL.综合部</option>
+                                <option>TDL.财务人事</option>
+                                <option>TDL.KA大客户</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">费用分类:</span>
+                            <select x-model="costDraftFilters.feeCategory" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-28">
+                                <option value="">全部</option>
+                                <option>课时费</option>
+                                <option>书本费</option>
+                                <option>场地费</option>
+                                <option>其他</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">计划类型:</span>
+                            <select x-model="costDraftFilters.planType" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-28">
+                                <option value="">全部</option>
+                                <option>年度计划</option>
+                                <option>季度计划</option>
+                                <option>月度计划</option>
+                            </select>
+                        </div>
+                        <div class="flex items-center space-x-2">
+                            <span class="whitespace-nowrap text-gray-600">计划状态:</span>
+                            <select x-model="costDraftFilters.planStatus" class="border rounded px-2 py-1.5 bg-white focus:outline-none focus:border-blue-400 text-sm text-gray-700 w-28">
+                                <option value="">全部</option>
+                                <option>草稿</option>
+                                <option>已下发</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 工具栏 -->
+                <div class="flex items-center space-x-3">
+                    <button class="border rounded p-1.5 text-gray-500 hover:bg-gray-100 hover:text-blue-600 focus:outline-none" title="自定义列">
+                        <i class="fas fa-sliders-h text-sm"></i>
+                    </button>
+                    <button class="bg-blue-600 text-white px-4 py-1.5 rounded text-sm hover:bg-blue-700 flex items-center space-x-1.5">
+                        <i class="fas fa-download text-xs"></i>
+                        <span>导出</span>
+                    </button>
+                </div>
+
+                <!-- 表格 -->
+                <div class="bg-white rounded shadow-sm overflow-x-auto border border-gray-200">
+                    <table class="w-full text-left text-sm" style="min-width: 2800px;">
+                        <thead class="bg-gray-50 border-b text-gray-500 text-xs whitespace-nowrap">
+                            <tr>
+                                <th class="p-3 font-medium" style="min-width:140px;">费用结算时间</th>
+                                <th class="p-3 font-medium">费用分类</th>
+                                <th class="p-3 font-medium text-right">支出金额</th>
+                                <th class="p-3 font-medium" style="min-width:140px;">费用结算部门</th>
+                                <th class="p-3 font-medium">项目来源</th>
+                                <th class="p-3 font-medium" style="min-width:160px;">项目名称</th>
+                                <th class="p-3 font-medium" style="min-width:140px;">项目编号</th>
+                                <th class="p-3 font-medium" style="min-width:280px;">项目期限</th>
+                                <th class="p-3 font-medium">项目创建人</th>
+                                <th class="p-3 font-medium" style="min-width:160px;">所属计划名称</th>
+                                <th class="p-3 font-medium" style="min-width:140px;">计划编号</th>
+                                <th class="p-3 font-medium" style="min-width:180px;">
+                                    所属顶层计划
+                                    <span class="tip ml-0.5" data-tip="费用所属项目 → 所属计划 → 追溯至 L1 根节点&#10;本计划本身是 L1 时显示自身计划名称&#10;跨子计划费用可按顶层计划汇总分析"><i class="fas fa-question-circle text-gray-400"></i></span>
+                                </th>
+                                <th class="p-3 font-medium">计划创建人</th>
+                                <th class="p-3 font-medium" style="min-width:140px;">计划实施部门</th>
+                                <th class="p-3 font-medium">计划分类</th>
+                                <th class="p-3 font-medium">计划关联标签</th>
+                                <th class="p-3 font-medium">计划类型</th>
+                                <th class="p-3 font-medium">计划状态</th>
+                                <th class="p-3 font-medium" style="min-width:280px;">计划期限</th>
+                                <th class="p-3 font-medium">负责人</th>
+                            </tr>
+                        </thead>
+                        <tbody class="text-sm text-gray-700 divide-y divide-gray-100 whitespace-nowrap">
+                            <template x-for="row in filteredCostData" :key="row.id">
+                                <tr class="hover:bg-blue-50 transition-colors">
+                                    <td class="p-3 text-xs text-gray-500" x-text="row.feeTime"></td>
+                                    <td class="p-3">
+                                        <span class="px-2 py-0.5 rounded text-xs bg-gray-100 text-gray-600" x-text="row.feeCategory"></span>
+                                    </td>
+                                    <td class="p-3 text-right font-mono" x-text="'¥' + row.amount.toLocaleString()"></td>
+                                    <td class="p-3 text-gray-600" x-text="row.feeSettleDept || '–'"></td>
+                                    <td class="p-3">
+                                        <span class="px-2 py-0.5 rounded text-xs bg-blue-50 text-blue-600" x-text="row.projectSource"></span>
+                                    </td>
+                                    <td class="p-3 text-gray-700" x-text="row.projectName"></td>
+                                    <td class="p-3 text-gray-500 font-mono text-xs" x-text="row.projectCode"></td>
+                                    <td class="p-3 text-xs text-gray-500" x-text="row.projectPeriod"></td>
+                                    <td class="p-3 text-gray-600" x-text="row.projectCreator"></td>
+                                    <td class="p-3 text-gray-700" x-text="row.planName || '–'"></td>
+                                    <td class="p-3 text-gray-500 font-mono text-xs" x-text="row.planCode || '–'"></td>
+                                    <td class="p-3 text-gray-600 text-xs" style="max-width:200px;">
+                                        <span class="block truncate" x-text="costRootPlan(row) || '–'" :title="costRootPlan(row)"></span>
+                                    </td>
+                                    <td class="p-3 text-gray-600" x-text="row.planCreator || '–'"></td>
+                                    <td class="p-3 text-gray-600" x-text="row.planDept || '–'"></td>
+                                    <td class="p-3 text-gray-500" x-text="row.planCategory || '–'"></td>
+                                    <td class="p-3">
+                                        <div class="flex space-x-1">
+                                            <template x-for="tag in row.planTags" :key="tag">
+                                                <span class="px-1.5 py-0.5 rounded text-xs bg-blue-50 text-blue-600 border border-blue-100" x-text="tag"></span>
+                                            </template>
+                                            <span x-show="!row.planTags || row.planTags.length === 0" class="text-gray-300">–</span>
+                                        </div>
+                                    </td>
+                                    <td class="p-3">
+                                        <span class="px-2 py-0.5 rounded text-xs bg-gray-100 text-gray-600" x-text="row.planType || '–'"></span>
+                                    </td>
+                                    <td class="p-3">
+                                        <span x-show="row.planStatus === '已下发'" class="text-green-600 bg-green-50 px-2 py-0.5 rounded text-xs border border-green-200">已下发</span>
+                                        <span x-show="row.planStatus === '草稿'" class="text-gray-500 bg-gray-100 px-2 py-0.5 rounded text-xs border border-gray-200">草稿</span>
+                                        <span x-show="!row.planStatus" class="text-gray-300">–</span>
+                                    </td>
+                                    <td class="p-3 text-xs text-gray-500" x-text="row.planPeriod || '–'"></td>
+                                    <td class="p-3 text-gray-600" x-text="row.planManager || '–'"></td>
+                                </tr>
+                            </template>
+                            <tr x-show="filteredCostData.length === 0">
+                                <td colspan="20" class="px-6 py-12 text-center text-sm text-gray-400">暂无符合条件的费用明细，试试调整筛选条件</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 分页 -->
+            <div class="bg-white border-t px-6 py-3 flex items-center justify-end space-x-4 text-sm text-gray-500 flex-shrink-0 shadow-sm">
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50 text-gray-400">&lt;</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded bg-blue-600 text-white">1</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50">2</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50">3</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50">4</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50">5</button>
+                <span class="text-gray-400">...</span>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50">11</button>
+                <button class="w-7 h-7 flex items-center justify-center border rounded hover:bg-gray-50 text-gray-400">&gt;</button>
+                <div class="flex items-center space-x-1 border rounded px-2 py-1 bg-white">
+                    <span>10条/页</span>
+                    <i class="fas fa-chevron-down text-xs text-gray-400"></i>
+                </div>
+                <div class="flex items-center space-x-1">
+                    <span>跳至</span>
+                    <input type="text" class="border rounded w-10 text-center py-1 focus:outline-none focus:border-blue-400">
+                    <span>页</span>
+                </div>
+                <span>共 <strong class="text-gray-700" x-text="filteredCostData.length"></strong> 条</span>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ===== 数据 ===== -->
+    <script>
+        function reportData() {
+            return {
+                activeTab: 'statistics',
+                filterExpanded: false,
+                detailFilterExpanded: false,
+                deptFilterExpanded: false,
+                costFilterExpanded: false,
+                statsDraftFilters: { name:'', category:'', dept:'', level:'all', status:'', type:'all', manager:'', parentPlan:'' },
+                statsFilters: { name:'', category:'', dept:'', level:'all', status:'', type:'all', manager:'', parentPlan:'' },
+                detailDraftFilters: { planName:'', planCategory:'', rootPlan:'', planDept:'', feeSettleDept:'', planStatus:'', planType:'', projectType:'' },
+                detailFilters: { planName:'', planCategory:'', rootPlan:'', planDept:'', feeSettleDept:'', planStatus:'', planType:'', projectType:'' },
+                deptDraftFilters: { deptName:'', manager:'' },
+                deptFilters: { deptName:'', manager:'' },
+                costDraftFilters: { projectSource:'all', projectName:'', planName:'', rootPlan:'', feeSettleDept:'', feeCategory:'', planType:'', planStatus:'' },
+                costFilters: { projectSource:'all', projectName:'', planName:'', rootPlan:'', feeSettleDept:'', feeCategory:'', planType:'', planStatus:'' },
+                formatCurrency(value) {
+                    return value != null ? '¥' + value.toLocaleString() : '-';
+                },
+                formatExecRate(value) {
+                    return value != null ? value + '%' : '-';
+                },
+                projectBudgetValue(row) {
+                    if (row.projectBudget != null) return row.projectBudget;
+                    if (row.localBudget == null || row.childBudget == null || row.unallocated == null) return null;
+                    return row.localBudget - row.childBudget - row.unallocated;
+                },
+                unallocatedClass(value) {
+                    if (value == null) return 'text-gray-400';
+                    return value < 0 ? 'text-red-500' : 'text-green-600';
+                },
+                execRateClass(value) {
+                    if (value == null) return 'text-gray-400';
+                    if (value >= 90) return 'text-green-600 font-medium';
+                    if (value >= 50) return 'text-blue-600';
+                    if (value > 0) return 'text-orange-500';
+                    return 'text-gray-400';
+                },
+                textMatch(source, keyword) {
+                    if (!keyword) return true;
+                    return String(source || '').toLowerCase().includes(String(keyword).trim().toLowerCase());
+                },
+                selectMatch(value, expected) {
+                    return !expected || expected === 'all' || value === expected;
+                },
+                levelMatch(level, expected) {
+                    if (!expected || expected === 'all') return true;
+                    if (expected === 'L3+') return level >= 3;
+                    return `L${level}` === expected;
+                },
+                detailRootPlan(row) {
+                    return row.rootPlan || (row.planLevel === 1 ? row.planName : '');
+                },
+                costRootPlan(row) {
+                    return row.rootPlan || row.planName || '';
+                },
+                applyStatsFilters() {
+                    this.statsFilters = { ...this.statsDraftFilters };
+                },
+                resetStatsFilters() {
+                    this.statsDraftFilters = { name:'', category:'', dept:'', level:'all', status:'', type:'all', manager:'', parentPlan:'' };
+                    this.applyStatsFilters();
+                },
+                applyDetailFilters() {
+                    this.detailFilters = { ...this.detailDraftFilters };
+                },
+                resetDetailFilters() {
+                    this.detailDraftFilters = { planName:'', planCategory:'', rootPlan:'', planDept:'', feeSettleDept:'', planStatus:'', planType:'', projectType:'' };
+                    this.applyDetailFilters();
+                },
+                applyDeptFilters() {
+                    this.deptFilters = { ...this.deptDraftFilters };
+                },
+                resetDeptFilters() {
+                    this.deptDraftFilters = { deptName:'', manager:'' };
+                    this.applyDeptFilters();
+                },
+                applyCostFilters() {
+                    this.costFilters = { ...this.costDraftFilters };
+                },
+                resetCostFilters() {
+                    this.costDraftFilters = { projectSource:'all', projectName:'', planName:'', rootPlan:'', feeSettleDept:'', feeCategory:'', planType:'', planStatus:'' };
+                    this.applyCostFilters();
+                },
+                get filteredTableData() {
+                    const filter = this.statsFilters;
+                    return this.tableData.filter(row => {
+                        return this.textMatch(row.name, filter.name)
+                            && this.textMatch(row.category, filter.category)
+                            && this.textMatch(row.dept, filter.dept)
+                            && this.levelMatch(row.level, filter.level)
+                            && this.selectMatch(row.status, filter.status)
+                            && this.selectMatch(row.type, filter.type)
+                            && this.textMatch(row.manager, filter.manager)
+                            && this.textMatch(row.parentPlan, filter.parentPlan);
+                    });
+                },
+                get filteredDetailData() {
+                    const filter = this.detailFilters;
+                    return this.detailData.filter(row => {
+                        return this.textMatch(row.planName, filter.planName)
+                            && this.textMatch(row.planCategory, filter.planCategory)
+                            && this.textMatch(this.detailRootPlan(row), filter.rootPlan)
+                            && this.textMatch(row.planDept, filter.planDept)
+                            && this.textMatch(row.feeSettleDept, filter.feeSettleDept)
+                            && this.selectMatch(row.planStatus, filter.planStatus)
+                            && this.selectMatch(row.planType, filter.planType)
+                            && this.selectMatch(row.projectType, filter.projectType);
+                    });
+                },
+                get filteredDeptData() {
+                    const filter = this.deptFilters;
+                    return this.deptData.map(row => {
+                        const deptPlans = this.tableData.filter(plan => plan.dept === row.deptName);
+                        const deptCosts = this.costData.filter(cost => cost.planDept === row.deptName);
+                        const hasPlannedBudgetValue = deptPlans.some(plan => plan.localBudget != null);
+                        const plannedBudget = hasPlannedBudgetValue
+                            ? deptPlans.reduce((sum, plan) => sum + (plan.localBudget || 0), 0)
+                            : null;
+                        const hasBudgetValue = deptPlans.some(plan => this.projectBudgetValue(plan) != null);
+                        const budget = hasBudgetValue
+                            ? deptPlans.reduce((sum, plan) => sum + (this.projectBudgetValue(plan) || 0), 0)
+                            : null;
+                        const totalFee = deptCosts.reduce((sum, cost) => sum + cost.amount, 0);
+                        const lecturerFee = deptCosts.reduce((sum, cost) => sum + (cost.feeCategory === '课时费' ? cost.amount : 0), 0);
+                        const otherFee = totalFee - lecturerFee;
+                        const lastUpdateTime = deptCosts.reduce((latest, cost) => {
+                            if (!latest || cost.feeTime > latest) return cost.feeTime;
+                            return latest;
+                        }, '');
+                        const execRate = budget > 0 ? Number(((totalFee / budget) * 100).toFixed(1)) : null;
+                        return {
+                            ...row,
+                            planCount: deptPlans.length,
+                            plannedBudget,
+                            budget,
+                            totalFee,
+                            execRate,
+                            lecturerFee,
+                            otherFee,
+                            lastUpdateTime,
+                        };
+                    }).filter(row => {
+                        return this.textMatch(row.deptName, filter.deptName)
+                            && this.textMatch(row.manager, filter.manager);
+                    });
+                },
+                get filteredCostData() {
+                    const filter = this.costFilters;
+                    return this.costData.filter(row => {
+                        return this.selectMatch(row.projectSource, filter.projectSource)
+                            && this.textMatch(row.projectName, filter.projectName)
+                            && this.textMatch(row.planName, filter.planName)
+                            && this.textMatch(this.costRootPlan(row), filter.rootPlan)
+                            && this.textMatch(row.feeSettleDept, filter.feeSettleDept)
+                            && this.selectMatch(row.feeCategory, filter.feeCategory)
+                            && this.selectMatch(row.planType, filter.planType)
+                            && this.selectMatch(row.planStatus, filter.planStatus);
+                    });
+                },
+
+                /*
+                 * ============ Tab1: 计划统计表 ============
+                 * 父子计划层级关系示例：
+                 *   PL202401001 (L1 年度集团计划)
+                 *     ├── PL202402001 (L2 Q1产品部新员工)
+                 *     ├── PL202404001 (L2 KA大客户服务)
+                 *     └── PL202405001 (L2 推广部运营)
+                 *
+                 * 预算模型字段：
+                 *   localBudget    = 计划统筹预算（本计划自身总额度）
+                 *   projectBudget  = 本级计划占用预算（直接关联项目占用的额度）
+                 *   childBudget    = 已分配子计划预算（自动汇总直接子计划的计划统筹预算）
+                 *   unallocated    = 剩余可分配预算 = localBudget − 本级计划占用预算 − childBudget
+                 *   totalBudget    = （列已删除，数据字段保留备查）
+                 *   localExpense   = 本级项目支出
+                 *   totalExpense   = 含子计划支出合计
+                 *   execRate       = 预算执行率 = totalExpense / localBudget × 100（localBudget 无值或 = 0 时显示 -）
+                 */
+                tableData: [
+                    /* ── L1 父计划 ── */
+                    {
+                        code:'PL202401001', name:'2024年度集团综合培训计划',
+                        level:1, parentPlan:'',
+                        type:'年度计划', status:'已下发', category:'年度培训计划',
+                        period:'2024-01-01 ~ 2024-12-31',
+                        dept:'TDL', manager:'张华',
+                        localBudget:200000, projectBudget:120000, childBudget:33000, unallocated:47000,
+                        totalBudget:233000, localExpense:85000, totalExpense:111100, execRate:55.6,
+                        feeSettleDept:'TDL',
+                        projectCount:8, draftCount:0, notStartedCount:1, inProgressCount:3, completedCount:4, completionRate:50,
+                        participants:320, tags:['年度重点'], creator:'张华', createTime:'2024-01-02 09:00'
+                    },
+                    /* ── L2 子计划（属于 PL202401001） ── */
+                    {
+                        code:'PL202402001', name:'Q1产品部新员工入职培训',
+                        level:2, parentPlan:'2024年度集团综合培训计划',
+                        type:'季度计划', status:'已下发', category:'新员工培训',
+                        period:'2024-01-01 ~ 2024-03-31',
+                        dept:'TDL.产品部', manager:'赵博文',
+                        localBudget:15000, projectBudget:12000, childBudget:0, unallocated:3000,
+                        totalBudget:15000, localExpense:12800, totalExpense:12800, execRate:85.3,
+                        feeSettleDept:'TDL.产品部',
+                        projectCount:3, draftCount:0, notStartedCount:0, inProgressCount:1, completedCount:2, completionRate:67,
+                        participants:18, tags:['新员工'], creator:'赵博文', createTime:'2024-01-03 10:00'
+                    },
+                    {
+                        code:'PL202404001', name:'KA大客户服务专项培训',
+                        level:2, parentPlan:'2024年度集团综合培训计划',
+                        type:'月度计划', status:'已下发', category:'专项培训',
+                        period:'2024-04-01 ~ 2024-04-30',
+                        dept:'TDL.KA大客户', manager:'陈献红',
+                        localBudget:6000, projectBudget:5500, childBudget:0, unallocated:500,
+                        totalBudget:6000, localExpense:4500, totalExpense:4500, execRate:75.0,
+                        feeSettleDept:'TDL.KA大客户',
+                        projectCount:2, draftCount:0, notStartedCount:0, inProgressCount:1, completedCount:1, completionRate:50,
+                        participants:20, tags:[], creator:'陈献红', createTime:'2024-03-25 11:00'
+                    },
+                    {
+                        code:'PL202405001', name:'推广部线上运营能力提升',
+                        level:2, parentPlan:'2024年度集团综合培训计划',
+                        type:'月度计划', status:'已下发', category:'能力提升',
+                        period:'2024-05-01 ~ 2024-05-31',
+                        dept:'TDL.推广栏批量', manager:'王磊',
+                        localBudget:12000, projectBudget:10000, childBudget:0, unallocated:2000,
+                        totalBudget:12000, localExpense:8800, totalExpense:8800, execRate:73.3,
+                        feeSettleDept:'TDL.推广栏批量',
+                        projectCount:3, draftCount:0, notStartedCount:0, inProgressCount:1, completedCount:2, completionRate:67,
+                        participants:42, tags:['重点'], creator:'王磊', createTime:'2024-04-22 09:30'
+                    },
+                    /* ── L1 独立计划（无子） ── */
+                    {
+                        code:'PL202403001', name:'2024年综合部合规与风控培训',
+                        level:1, parentPlan:'',
+                        type:'月度计划', status:'已下发', category:'合规培训',
+                        period:'2024-03-01 ~ 2024-03-31',
+                        dept:'TDL.综合部', manager:'江志海',
+                        localBudget:8000, projectBudget:8000, childBudget:0, unallocated:0,
+                        totalBudget:8000, localExpense:6666, totalExpense:6666, execRate:83.3,
+                        feeSettleDept:'TDL.综合部',
+                        projectCount:2, draftCount:0, notStartedCount:0, inProgressCount:0, completedCount:2, completionRate:100,
+                        participants:42, tags:['合规'], creator:'江志海', createTime:'2024-02-28 14:00'
+                    },
+                    {
+                        code:'PL202401002', name:'2024年财务人事合规培训计划',
+                        level:1, parentPlan:'',
+                        type:'年度计划', status:'已下发', category:'合规培训',
+                        period:'2024-01-01 ~ 2024-12-31',
+                        dept:'TDL.财务人事', manager:'张山',
+                        localBudget:50000, projectBudget:42000, childBudget:0, unallocated:8000,
+                        totalBudget:50000, localExpense:38000, totalExpense:38000, execRate:76.0,
+                        feeSettleDept:'TDL.财务人事',
+                        projectCount:5, draftCount:0, notStartedCount:0, inProgressCount:2, completedCount:3, completionRate:60,
+                        participants:120, tags:['合规','年度重点'], creator:'张山', createTime:'2024-01-02 08:30'
+                    },
+                    {
+                        code:'PL202406001', name:'2024年产品部技能提升专项',
+                        level:1, parentPlan:'',
+                        type:'月度计划', status:'已下发', category:'技能提升',
+                        period:'2024-06-01 ~ 2024-06-30',
+                        dept:'TDL.产品部', manager:'高向东',
+                        localBudget:8000, projectBudget:6800, childBudget:0, unallocated:1200,
+                        totalBudget:8000, localExpense:7200, totalExpense:7200, execRate:90.0,
+                        feeSettleDept:'TDL.产品部',
+                        projectCount:2, draftCount:0, notStartedCount:0, inProgressCount:0, completedCount:2, completionRate:100,
+                        participants:35, tags:['技能'], creator:'高向东', createTime:'2024-05-28 13:00'
+                    },
+                    {
+                        code:'PL202407001', name:'2024年综合部业务拓展培训专项',
+                        level:1, parentPlan:'',
+                        type:'月度计划', status:'草稿', category:'业务培训',
+                        period:'2024-07-01 ~ 2024-07-31',
+                        dept:'TDL.综合部', manager:'江志海',
+                        localBudget:null, projectBudget:null, childBudget:null, unallocated:null,
+                        totalBudget:null, localExpense:0, totalExpense:0, execRate:null,
+                        feeSettleDept:'–',
+                        projectCount:2, draftCount:2, notStartedCount:0, inProgressCount:0, completedCount:0, completionRate:0,
+                        participants:0, tags:['新员工'], creator:'江志海', createTime:'2024-06-15 16:33'
+                    },
+                    {
+                        code:'PL202301001', name:'2023年度销售团队业务提升计划',
+                        level:1, parentPlan:'',
+                        type:'年度计划', status:'已下发', category:'能力提升',
+                        period:'2023-01-01 ~ 2023-12-31',
+                        dept:'TDL.营销部', manager:'李强',
+                        localBudget:80000, projectBudget:65000, childBudget:0, unallocated:15000,
+                        totalBudget:80000, localExpense:62000, totalExpense:62000, execRate:77.5,
+                        feeSettleDept:'TDL.营销部',
+                        projectCount:5, draftCount:0, notStartedCount:0, inProgressCount:2, completedCount:3, completionRate:60,
+                        participants:65, tags:['年度重点','销售'], creator:'李强', createTime:'2023-01-03 09:00'
+                    },
+                    {
+                        code:'PL202302001', name:'2023年全员安全生产与合规培训',
+                        level:1, parentPlan:'',
+                        type:'年度计划', status:'已下发', category:'安全培训',
+                        period:'2023-01-01 ~ 2023-12-31',
+                        dept:'TDL', manager:'朱华',
+                        localBudget:30000, projectBudget:28000, childBudget:0, unallocated:2000,
+                        totalBudget:30000, localExpense:25000, totalExpense:25000, execRate:83.3,
+                        feeSettleDept:'TDL',
+                        projectCount:4, draftCount:0, notStartedCount:0, inProgressCount:0, completedCount:4, completionRate:100,
+                        participants:280, tags:['安全','合规'], creator:'朱华', createTime:'2023-01-03 08:00'
+                    }
+                ],
+
+                /*
+                 * ============ Tab2: 计划明细表 ============
+                 * 新增字段: planLevel, rootPlan（所属顶层计划）
+                 */
+                detailData: [
+                                        { planCode:'PL202401001', planName:'2024年度集团综合培训计划', planLevel:1, rootPlan:'2024年度集团综合培训计划', planType:'年度计划', planStatus:'已下发', planCategory:'年度培训计划', planPeriod:'2024-01-01 ~ 2024-12-31', planDept:'TDL', planManager:'张华',
+                      projectName:'2024年管理层领导力研修班', projectCode:'PRJ202401001', projectType:'安排课程', projectStatus:'已完成', projectPeriod:'2024-03-01 ~ 2024-03-31', projectDept:'TDL', assignedCount:25, completedCount:24, projectFee:18000, feeSettleDept:'TDL', projectCreator:'张华', createTime:'2024-01-05 10:00', tags:['管理'] },
+
+                                        { planCode:'PL202401001', planName:'2024年度集团综合培训计划', planLevel:1, rootPlan:'2024年度集团综合培训计划', planType:'年度计划', planStatus:'已下发', planCategory:'年度培训计划', planPeriod:'2024-01-01 ~ 2024-12-31', planDept:'TDL', planManager:'张华',
+                      projectName:'2024年全员企业文化传导培训', projectCode:'PRJ202401002', projectType:'安排课程', projectStatus:'进行中', projectPeriod:'2024-06-01 ~ 2024-06-30', projectDept:'TDL', assignedCount:320, completedCount:180, projectFee:25000, feeSettleDept:'TDL', projectCreator:'张华', createTime:'2024-01-05 10:30', tags:[] },
+
+                                        { planCode:'PL202401001', planName:'2024年度集团综合培训计划', planLevel:1, rootPlan:'2024年度集团综合培训计划', planType:'年度计划', planStatus:'已下发', planCategory:'年度培训计划', planPeriod:'2024-01-01 ~ 2024-12-31', planDept:'TDL', planManager:'张华',
+                      projectName:'跨部门协作与沟通能力提升', projectCode:'PRJ202401003', projectType:'安排课程', projectStatus:'未实施', projectPeriod:'2024-09-01 ~ 2024-09-30', projectDept:'TDL', assignedCount:0, completedCount:0, projectFee:0, feeSettleDept:'–', projectCreator:'张华', createTime:'2024-01-05 11:00', tags:[] },
+
+                    /* 子计划 PL202402001 的项目 */
+                    { planCode:'PL202402001', planName:'Q1产品部新员工入职培训', planLevel:2, rootPlan:'2024年度集团综合培训计划', planType:'季度计划', planStatus:'已下发', planCategory:'新员工培训', planPeriod:'2024-01-01 ~ 2024-03-31', planDept:'TDL.产品部', planManager:'赵博文',
+                      projectName:'产品经理岗前技能训练营', projectCode:'PRJ202402001', projectType:'安排课程', projectStatus:'已完成', projectPeriod:'2024-01-15 ~ 2024-02-15', projectDept:'TDL.产品部', assignedCount:12, completedCount:12, projectFee:6000, feeSettleDept:'TDL.产品部', projectCreator:'赵博文', createTime:'2024-01-04 09:00', tags:['新员工'] },
+
+                    { planCode:'PL202402001', planName:'Q1产品部新员工入职培训', planLevel:2, rootPlan:'2024年度集团综合培训计划', planType:'季度计划', planStatus:'已下发', planCategory:'新员工培训', planPeriod:'2024-01-01 ~ 2024-03-31', planDept:'TDL.产品部', planManager:'赵博文',
+                      projectName:'产品工具与开发流程规范培训', projectCode:'PRJ202402002', projectType:'考试', projectStatus:'进行中', projectPeriod:'2024-02-20 ~ 2024-03-20', projectDept:'TDL.产品部', assignedCount:12, completedCount:7, projectFee:2000, feeSettleDept:'TDL.产品部', projectCreator:'赵博文', createTime:'2024-01-04 09:30', tags:[] },
+
+                    /* 独立计划 PL202401002 的项目 */
+                                        { planCode:'PL202401002', planName:'2024年财务人事合规培训计划', planLevel:1, rootPlan:'2024年财务人事合规培训计划', planType:'年度计划', planStatus:'已下发', planCategory:'合规培训', planPeriod:'2024-01-01 ~ 2024-12-31', planDept:'TDL.财务人事', planManager:'张山',
+                      projectName:'财务合规操作规范专项培训', projectCode:'PRJ202401004', projectType:'安排课程', projectStatus:'已完成', projectPeriod:'2024-02-01 ~ 2024-02-29', projectDept:'TDL.财务人事', assignedCount:45, completedCount:45, projectFee:12000, feeSettleDept:'TDL.财务人事', projectCreator:'张山', createTime:'2024-01-08 09:00', tags:['合规'] },
+
+                                        { planCode:'PL202401002', planName:'2024年财务人事合规培训计划', planLevel:1, rootPlan:'2024年财务人事合规培训计划', planType:'年度计划', planStatus:'已下发', planCategory:'合规培训', planPeriod:'2024-01-01 ~ 2024-12-31', planDept:'TDL.财务人事', planManager:'张山',
+                      projectName:'内部审计流程实操认证', projectCode:'PRJ202401005', projectType:'考试', projectStatus:'进行中', projectPeriod:'2024-05-01 ~ 2024-05-31', projectDept:'TDL.财务人事', assignedCount:30, completedCount:18, projectFee:5000, feeSettleDept:'TDL.财务人事', projectCreator:'张山', createTime:'2024-01-08 09:30', tags:[] },
+
+                    /* 独立计划 PL202406001 */
+                                        { planCode:'PL202406001', planName:'2024年产品部技能提升专项', planLevel:1, rootPlan:'2024年产品部技能提升专项', planType:'月度计划', planStatus:'已下发', planCategory:'技能提升', planPeriod:'2024-06-01 ~ 2024-06-30', planDept:'TDL.产品部', planManager:'高向东',
+                      projectName:'产品原型设计方法论培训', projectCode:'PRJ202406001', projectType:'安排课程', projectStatus:'已完成', projectPeriod:'2024-06-03 ~ 2024-06-14', projectDept:'TDL.产品部', assignedCount:20, completedCount:20, projectFee:3600, feeSettleDept:'TDL.产品部', projectCreator:'高向东', createTime:'2024-05-28 14:00', tags:['技能'] },
+
+                                        { planCode:'PL202406001', planName:'2024年产品部技能提升专项', planLevel:1, rootPlan:'2024年产品部技能提升专项', planType:'月度计划', planStatus:'已下发', planCategory:'技能提升', planPeriod:'2024-06-01 ~ 2024-06-30', planDept:'TDL.产品部', planManager:'高向东',
+                      projectName:'PRD撰写规范与实战演练', projectCode:'PRJ202406002', projectType:'安排课程', projectStatus:'已完成', projectPeriod:'2024-06-17 ~ 2024-06-28', projectDept:'TDL.产品部', assignedCount:20, completedCount:19, projectFee:2800, feeSettleDept:'TDL.产品部', projectCreator:'高向东', createTime:'2024-05-28 14:30', tags:[] },
+
+                    /* 子计划 PL202404001 的项目 */
+                    { planCode:'PL202404001', planName:'KA大客户服务专项培训', planLevel:2, rootPlan:'2024年度集团综合培训计划', planType:'月度计划', planStatus:'已下发', planCategory:'专项培训', planPeriod:'2024-04-01 ~ 2024-04-30', planDept:'TDL.KA大客户', planManager:'陈献红',
+                      projectName:'KA客户需求分析与方案呈现', projectCode:'PRJ202404001', projectType:'安排课程', projectStatus:'进行中', projectPeriod:'2024-04-08 ~ 2024-04-25', projectDept:'TDL.KA大客户', assignedCount:20, completedCount:12, projectFee:4500, feeSettleDept:'TDL.KA大客户', projectCreator:'陈献红', createTime:'2024-03-26 10:00', tags:['大客户'] }
+                ],
+
+                /*
+                 * ============ Tab3: 部门统计表 ============
+                 * deptData 仅保留部门基础信息；页面展示时根据 tableData / costData 动态汇总。
+                 * plannedBudget = 下发计划统筹预算合计（各计划计划统筹预算之和）
+                 * budget        = 下发计划占用预算合计（各计划本级计划占用预算之和）
+                 * totalFee      = 费用总支出（所属计划实施部门 = 当前部门的项目实际支出合计）
+                 * execRate      = 部门预算执行率 = totalFee / budget × 100
+                 */
+                deptData: [
+                    { deptName:'TDL',                 manager:'张华',   planCount:2, headcount:520, budget:148000, totalFee:110000, execRate:74.3, lecturerFee:45000, otherFee:65000,  lastUpdateTime:'2024-06-30 17:00' },
+                    { deptName:'TDL.产品部',          manager:'赵博文', planCount:3, headcount:28,  budget:18800,  totalFee:14600,  execRate:77.7, lecturerFee:0,     otherFee:14600,  lastUpdateTime:'2024-06-28 18:30' },
+                    { deptName:'TDL.综合部',          manager:'江志海', planCount:2, headcount:52,  budget:8000,   totalFee:6666,   execRate:83.3, lecturerFee:0,     otherFee:6666,   lastUpdateTime:'2024-03-31 16:40' },
+                    { deptName:'TDL.财务人事',        manager:'张山',   planCount:1, headcount:45,  budget:42000,  totalFee:38000,  execRate:90.5, lecturerFee:12000, otherFee:26000,  lastUpdateTime:'2024-05-31 17:30' },
+                    { deptName:'TDL.营销部',          manager:'李强',   planCount:1, headcount:65,  budget:65000,  totalFee:62000,  execRate:95.4, lecturerFee:30000, otherFee:32000,  lastUpdateTime:'2023-12-31 17:30' },
+                    { deptName:'TDL.KA大客户',        manager:'陈献红', planCount:1, headcount:20,  budget:5500,   totalFee:4500,   execRate:81.8, lecturerFee:2000,  otherFee:2500,   lastUpdateTime:'2024-04-30 17:00' },
+                    { deptName:'TDL.推广栏批量',      manager:'王磊',   planCount:1, headcount:42,  budget:10000,  totalFee:8800,   execRate:88.0, lecturerFee:3000,  otherFee:5800,   lastUpdateTime:'2024-05-31 18:00' },
+                    { deptName:'TDL.运营部',          manager:'–',      planCount:0, headcount:18,  budget:null,   totalFee:0,      execRate:null, lecturerFee:0,     otherFee:0,      lastUpdateTime:'' },
+                    { deptName:'TDL.技术部',          manager:'–',      planCount:0, headcount:35,  budget:null,   totalFee:0,      execRate:null, lecturerFee:0,     otherFee:0,      lastUpdateTime:'' },
+                    { deptName:'TDL.法务合规部',      manager:'–',      planCount:0, headcount:12,  budget:null,   totalFee:0,      execRate:null, lecturerFee:0,     otherFee:0,      lastUpdateTime:'' }
+                ],
+
+                /*
+                 * ============ Tab4: 费用明细表 ============
+                 * 新增字段: rootPlan（所属顶层计划）
+                 */
+                costData: [
+                                        { id:1,  feeTime:'2024-03-31 16:30', feeCategory:'课时费', amount:12000, feeSettleDept:'TDL',          projectSource:'面授管理', projectName:'2024年管理层领导力研修班',   projectCode:'PRJ202401001', projectPeriod:'2024-03-01 ~ 2024-03-31', projectCreator:'张华',
+                                            planName:'2024年度集团综合培训计划', planCode:'PL202401001', rootPlan:'2024年度集团综合培训计划', planCreator:'张华', planDept:'TDL', planCategory:'年度培训计划', planTags:['年度重点'], planType:'年度计划', planStatus:'已下发', planPeriod:'2024-01-01 ~ 2024-12-31', planManager:'张华' },
+
+                                        { id:2,  feeTime:'2024-03-31 17:00', feeCategory:'场地费', amount:6000,  feeSettleDept:'TDL',          projectSource:'面授管理', projectName:'2024年管理层领导力研修班',   projectCode:'PRJ202401001', projectPeriod:'2024-03-01 ~ 2024-03-31', projectCreator:'张华',
+                                            planName:'2024年度集团综合培训计划', planCode:'PL202401001', rootPlan:'2024年度集团综合培训计划', planCreator:'张华', planDept:'TDL', planCategory:'年度培训计划', planTags:['年度重点'], planType:'年度计划', planStatus:'已下发', planPeriod:'2024-01-01 ~ 2024-12-31', planManager:'张华' },
+
+                    { id:3,  feeTime:'2024-02-15 15:00', feeCategory:'课时费', amount:4000,  feeSettleDept:'TDL.产品部',   projectSource:'面授管理', projectName:'产品经理岗前技能训练营',     projectCode:'PRJ202402001', projectPeriod:'2024-01-15 ~ 2024-02-15', projectCreator:'赵博文',
+                      planName:'Q1产品部新员工入职培训', planCode:'PL202402001', rootPlan:'2024年度集团综合培训计划', planCreator:'赵博文', planDept:'TDL.产品部', planCategory:'新员工培训', planTags:['新员工'], planType:'季度计划', planStatus:'已下发', planPeriod:'2024-01-01 ~ 2024-03-31', planManager:'赵博文' },
+
+                    { id:4,  feeTime:'2024-02-15 15:30', feeCategory:'书本费', amount:2000,  feeSettleDept:'TDL.产品部',   projectSource:'面授管理', projectName:'产品经理岗前技能训练营',     projectCode:'PRJ202402001', projectPeriod:'2024-01-15 ~ 2024-02-15', projectCreator:'赵博文',
+                      planName:'Q1产品部新员工入职培训', planCode:'PL202402001', rootPlan:'2024年度集团综合培训计划', planCreator:'赵博文', planDept:'TDL.产品部', planCategory:'新员工培训', planTags:['新员工'], planType:'季度计划', planStatus:'已下发', planPeriod:'2024-01-01 ~ 2024-03-31', planManager:'赵博文' },
+
+                                        { id:5,  feeTime:'2024-02-29 17:00', feeCategory:'课时费', amount:8000,  feeSettleDept:'TDL.财务人事', projectSource:'面授管理', projectName:'财务合规操作规范专项培训',   projectCode:'PRJ202401004', projectPeriod:'2024-02-01 ~ 2024-02-29', projectCreator:'张山',
+                                            planName:'2024年财务人事合规培训计划', planCode:'PL202401002', rootPlan:'2024年财务人事合规培训计划', planCreator:'张山', planDept:'TDL.财务人事', planCategory:'合规培训', planTags:['合规','年度重点'], planType:'年度计划', planStatus:'已下发', planPeriod:'2024-01-01 ~ 2024-12-31', planManager:'张山' },
+
+                                        { id:6,  feeTime:'2024-02-29 17:30', feeCategory:'场地费', amount:4000,  feeSettleDept:'TDL.财务人事', projectSource:'面授管理', projectName:'财务合规操作规范专项培训',   projectCode:'PRJ202401004', projectPeriod:'2024-02-01 ~ 2024-02-29', projectCreator:'张山',
+                                            planName:'2024年财务人事合规培训计划', planCode:'PL202401002', rootPlan:'2024年财务人事合规培训计划', planCreator:'张山', planDept:'TDL.财务人事', planCategory:'合规培训', planTags:['合规','年度重点'], planType:'年度计划', planStatus:'已下发', planPeriod:'2024-01-01 ~ 2024-12-31', planManager:'张山' },
+
+                                        { id:7,  feeTime:'2024-06-14 18:00', feeCategory:'课时费', amount:2400,  feeSettleDept:'TDL.产品部',   projectSource:'面授管理', projectName:'产品原型设计方法论培训',     projectCode:'PRJ202406001', projectPeriod:'2024-06-03 ~ 2024-06-14', projectCreator:'高向东',
+                                            planName:'2024年产品部技能提升专项', planCode:'PL202406001', rootPlan:'2024年产品部技能提升专项', planCreator:'高向东', planDept:'TDL.产品部', planCategory:'技能提升', planTags:['技能'], planType:'月度计划', planStatus:'已下发', planPeriod:'2024-06-01 ~ 2024-06-30', planManager:'高向东' },
+
+                                        { id:8,  feeTime:'2024-06-14 18:20', feeCategory:'书本费', amount:1200,  feeSettleDept:'TDL.产品部',   projectSource:'面授管理', projectName:'产品原型设计方法论培训',     projectCode:'PRJ202406001', projectPeriod:'2024-06-03 ~ 2024-06-14', projectCreator:'高向东',
+                                            planName:'2024年产品部技能提升专项', planCode:'PL202406001', rootPlan:'2024年产品部技能提升专项', planCreator:'高向东', planDept:'TDL.产品部', planCategory:'技能提升', planTags:['技能'], planType:'月度计划', planStatus:'已下发', planPeriod:'2024-06-01 ~ 2024-06-30', planManager:'高向东' },
+
+                    { id:9,  feeTime:'2024-04-20 16:00', feeCategory:'课时费', amount:3000,  feeSettleDept:'TDL.KA大客户', projectSource:'面授管理', projectName:'KA客户需求分析与方案呈现',   projectCode:'PRJ202404001', projectPeriod:'2024-04-08 ~ 2024-04-25', projectCreator:'陈献红',
+                      planName:'KA大客户服务专项培训', planCode:'PL202404001', rootPlan:'2024年度集团综合培训计划', planCreator:'陈献红', planDept:'TDL.KA大客户', planCategory:'专项培训', planTags:[], planType:'月度计划', planStatus:'已下发', planPeriod:'2024-04-01 ~ 2024-04-30', planManager:'陈献红' },
+
+                    { id:10, feeTime:'2024-04-20 16:30', feeCategory:'场地费', amount:1500,  feeSettleDept:'TDL.KA大客户', projectSource:'面授管理', projectName:'KA客户需求分析与方案呈现',   projectCode:'PRJ202404001', projectPeriod:'2024-04-08 ~ 2024-04-25', projectCreator:'陈献红',
+                      planName:'KA大客户服务专项培训', planCode:'PL202404001', rootPlan:'2024年度集团综合培训计划', planCreator:'陈献红', planDept:'TDL.KA大客户', planCategory:'专项培训', planTags:[], planType:'月度计划', planStatus:'已下发', planPeriod:'2024-04-01 ~ 2024-04-30', planManager:'陈献红' }
+                ]
+            }
+        }
+    </script>
+</body>
+</html>
